@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 const STOCKS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/stocks`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-async function callStocks(body: any) {
+async function callStocks(body: Record<string, unknown>) {
   const res = await fetch(STOCKS_URL, {
     method: "POST",
     headers: {

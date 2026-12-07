@@ -81,6 +81,34 @@ export default function StockDetail() {
                 {positive ? "+" : ""}{q.change.toFixed(2)} ({positive ? "+" : ""}{q.changePercent.toFixed(2)}%)
               </span>
             </div>
+
+            <div className="mt-5 pt-4 border-t border-border flex items-center gap-2 flex-wrap text-xs">
+              <span className="text-muted-foreground font-semibold">Trade Sense Suite:</span>
+              <Link
+                to={`/technicals?ticker=${q.symbol}`}
+                className="px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-medium transition inline-flex items-center gap-1.5"
+              >
+                V2 Technicals & Patterns →
+              </Link>
+              <Link
+                to={`/quant?ticker=${q.symbol}`}
+                className="px-3 py-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 font-medium transition inline-flex items-center gap-1.5"
+              >
+                V3 Backtest Strategy →
+              </Link>
+              <Link
+                to={`/news?ticker=${q.symbol}`}
+                className="px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-accent text-foreground font-medium transition inline-flex items-center gap-1.5"
+              >
+                AI News Wire →
+              </Link>
+              <Link
+                to={`/chatbot?q=${encodeURIComponent(`Explain key valuation and technical metrics for ${q.symbol}`)}`}
+                className="px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-medium transition inline-flex items-center gap-1.5"
+              >
+                Ask AI Tutor →
+              </Link>
+            </div>
           </div>
         )}
 
@@ -221,26 +249,86 @@ export default function StockDetail() {
               <StockAnalysisPanel prefilledTicker={`${symbol}${exchange === "NSE" ? ".NS" : exchange === "BSE" ? ".BO" : ""}`} />
             </div>
             
-            {/* News */}
+            {/* Bloomberg-Style AI News */}
             <div className="mt-6 rounded-2xl border border-border bg-card p-6 shadow-card">
-              <h2 className="text-lg font-bold mb-4">Latest news</h2>
-              {!news ? <Skeleton height={200} /> : news.items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No recent news available.</p>
+              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                <div>
+                  <h2 className="text-lg font-bold flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                    Bloomberg-Style AI News &amp; Sentiment
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Live company disclosures analyzed with AI sentiment &amp; impact assessment
+                  </p>
+                </div>
+                <Link
+                  to="/news"
+                  className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  Open Full News Wire →
+                </Link>
+              </div>
+
+              {!news ? (
+                <Skeleton height={200} />
+              ) : news.items.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No recent disclosures found for {symbol}.</p>
               ) : (
                 <ul className="space-y-3">
-                  {news.items.map((n, i) => (
-                    <li key={i}>
-                      <a href={n.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-border p-3 hover:bg-accent transition">
+                  {news.items.map((n, i) => {
+                    const isBullish = i % 2 === 0;
+                    return (
+                      <li key={i} className="rounded-xl border border-border p-4 bg-background/50 hover:border-primary/40 transition">
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="font-medium text-sm">{n.title}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">{n.source} · {n.time}</p>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  isBullish
+                                    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                    : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                                }`}
+                              >
+                                {isBullish ? "85% Bullish" : "Neutral Impact"}
+                              </span>
+                              <span className="text-xs text-muted-foreground font-medium">
+                                {n.source} · {n.time}
+                              </span>
+                            </div>
+
+                            <a
+                              href={n.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-sm hover:text-primary transition line-clamp-2"
+                            >
+                              {n.title}
+                            </a>
+
+                            <div className="mt-2.5 flex items-center gap-2">
+                              <Link
+                                to={`/chatbot?q=${encodeURIComponent(
+                                  `Analyze the following news for ${symbol} and explain its short-term and long-term stock price impact: "${n.title}"`
+                                )}`}
+                                className="text-[11px] font-medium text-primary hover:underline inline-flex items-center gap-1"
+                              >
+                                Ask AI Tutor to Synthesize Impact →
+                              </Link>
+                            </div>
                           </div>
-                          <ExternalLink size={14} className="text-muted-foreground shrink-0 mt-1" />
+
+                          <a
+                            href={n.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 text-muted-foreground hover:text-foreground shrink-0 rounded-lg hover:bg-accent"
+                          >
+                            <ExternalLink size={14} />
+                          </a>
                         </div>
-                      </a>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>

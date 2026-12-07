@@ -56,7 +56,7 @@ function Picker({ onPick, exclude }: { onPick: (s: Picked) => void; exclude: str
 interface Row {
   label: string;
   values: (string | number)[];
-  format?: (v: any) => string;
+  format?: (v: number) => string;
   bestType?: "high" | "low" | "neutral";
 }
 
@@ -113,7 +113,7 @@ export default function Compare() {
 
       <section className="gradient-hero">
         <div className="mx-auto max-w-6xl px-4 lg:px-6 pt-14 pb-10 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3.5 py-1.5 text-xs font-medium backdrop-blur">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1 text-xs font-medium text-muted-foreground">
             <Scale className="h-3.5 w-3.5 text-primary" /> Side-by-Side Analysis
           </div>
           <h1 className="mt-5 text-4xl sm:text-5xl font-extrabold tracking-tight">

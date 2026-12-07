@@ -23,6 +23,10 @@ const Compare = lazy(() => import("./pages/Compare"));
 const Portfolio = lazy(() => import("./pages/Portfolio"));
 const Watchlist = lazy(() => import("./pages/Watchlist"));
 const Profile = lazy(() => import("./pages/Profile"));
+const NewsTerminal = lazy(() => import("./pages/NewsTerminal"));
+const Technicals = lazy(() => import("./pages/Technicals"));
+const QuantLab = lazy(() => import("./pages/QuantLab"));
+const AdvancedPlatform = lazy(() => import("./pages/AdvancedPlatform"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
@@ -56,6 +60,10 @@ const App = () => (
                 <Route path="/portfolio" element={<ProtectedRoute><Portfolio /></ProtectedRoute>} />
                 <Route path="/watchlist" element={<ProtectedRoute><Watchlist /></ProtectedRoute>} />
                 <Route path="/learn" element={<Learn />} />
+                <Route path="/news" element={<NewsTerminal />} />
+                <Route path="/technicals" element={<Technicals />} />
+                <Route path="/quant" element={<QuantLab />} />
+                <Route path="/advanced" element={<AdvancedPlatform />} />
                 <Route path="/compare" element={<Compare />} />
                 <Route path="/sectors" element={<Sectors />} />
                 <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />

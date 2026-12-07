@@ -9,7 +9,7 @@ import { Link } from "react-router-dom";
 
 export default function Watchlist() {
   const { items, isLoading } = useWatchlist();
-  const symbols = items.map((i: any) => ({ symbol: i.symbol, exchange: i.exchange }));
+  const symbols = items.map((i) => ({ symbol: i.symbol, exchange: i.exchange }));
   const { data, isLoading: quotesLoading } = useStocks(symbols);
 
   return (

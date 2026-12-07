@@ -1,4 +1,4 @@
-// StockSense AI — Stocks edge function
+// Trade Sense AI — Stocks edge function
 // Fetches data from Yahoo Finance, computes technical indicators,
 // caches every successful response, and falls back to cache when Yahoo fails.
 

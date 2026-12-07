@@ -1,0 +1,635 @@
+import { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { useStock, useStockHistory } from "@/hooks/useStock";
+import {
+  runBacktest,
+  StrategyParams,
+  BacktestResult,
+} from "@/services/backtester";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
+import {
+  FlaskConical,
+  Play,
+  RotateCcw,
+  TrendingUp,
+  TrendingDown,
+  ShieldAlert,
+  Percent,
+  Award,
+  Layers,
+  ArrowRight,
+  Code,
+  Copy,
+  Check,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+
+export default function QuantLab() {
+  const [selectedTicker, setSelectedTicker] = useState<string>("RELIANCE");
+  const [tickerInput, setTickerInput] = useState<string>("");
+  const [showPythonCode, setShowPythonCode] = useState<boolean>(false);
+  const [copied, setCopied] = useState<boolean>(false);
+
+  // Strategy Params state
+  const [strategyType, setStrategyType] = useState<
+    "ma-cross" | "rsi-reversion" | "bb-breakout" | "momentum"
+  >("ma-cross");
+  const [fastPeriod, setFastPeriod] = useState<number>(20);
+  const [slowPeriod, setSlowPeriod] = useState<number>(50);
+  const [rsiOversold, setRsiOversold] = useState<number>(30);
+  const [rsiOverbought, setRsiOverbought] = useState<number>(70);
+  const [stopLossPct, setStopLossPct] = useState<number>(3);
+  const [takeProfitPct, setTakeProfitPct] = useState<number>(7);
+  const [initialCapital, setInitialCapital] = useState<number>(100000);
+
+  // Fetch 2y or 5y history for robust backtesting
+  const { data: hist, isLoading: histLoading } = useStockHistory(
+    selectedTicker,
+    "NSE",
+    "5y"
+  );
+
+  // Run backtest computation
+  const backtestResult = useMemo<BacktestResult | null>(() => {
+    if (!hist || !hist.points || hist.points.length < 30) return null;
+
+    try {
+      const params: StrategyParams = {
+        name:
+          strategyType === "ma-cross"
+            ? `EMA Cross (${fastPeriod}/${slowPeriod})`
+            : strategyType === "rsi-reversion"
+            ? `RSI Mean Reversion (${rsiOversold}/${rsiOverbought})`
+            : strategyType === "bb-breakout"
+            ? "Bollinger Band Breakout"
+            : "Multi-Factor Momentum",
+        type: strategyType,
+        fastPeriod,
+        slowPeriod,
+        rsiOversold,
+        rsiOverbought,
+        stopLossPct,
+        takeProfitPct,
+        initialCapital,
+      };
+
+      return runBacktest(hist.points, params);
+    } catch (err) {
+      console.error("Backtest error:", err);
+      return null;
+    }
+  }, [
+    hist,
+    strategyType,
+    fastPeriod,
+    slowPeriod,
+    rsiOversold,
+    rsiOverbought,
+    stopLossPct,
+    takeProfitPct,
+    initialCapital,
+  ]);
+
+  const handleTickerSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (tickerInput.trim()) {
+      setSelectedTicker(tickerInput.trim().toUpperCase());
+      setTickerInput("");
+    }
+  };
+
+  const generatedPythonCode = useMemo(() => {
+    return `# ========================================================
+# Trade Sense V3 Quant Strategy: ${strategyType.toUpperCase()}
+# Target Asset: ${selectedTicker}
+# ========================================================
+import yfinance as yf
+import pandas as pd
+import numpy as np
+
+# 1. Download Historical OHLCV Data
+ticker = "${selectedTicker}.NS"
+df = yf.download(ticker, period="5y", interval="1d")
+
+# 2. Compute Strategy Indicators
+${
+  strategyType === "ma-cross"
+    ? `df['fast_ema'] = df['Close'].ewm(span=${fastPeriod}, adjust=False).mean()
+df['slow_ema'] = df['Close'].ewm(span=${slowPeriod}, adjust=False).mean()
+df['signal'] = np.where(df['fast_ema'] > df['slow_ema'], 1, 0)
+df['position'] = df['signal'].diff()`
+    : strategyType === "rsi-reversion"
+    ? `delta = df['Close'].diff()
+gain = delta.where(delta > 0, 0).rolling(14).mean()
+loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+rs = gain / (loss + 1e-9)
+df['rsi'] = 100 - (100 / (1 + rs))
+df['signal'] = np.where(df['rsi'] < ${rsiOversold}, 1, np.where(df['rsi'] > ${rsiOverbought}, -1, 0))`
+    : `df['fast_ema'] = df['Close'].ewm(span=20, adjust=False).mean()
+df['slow_ema'] = df['Close'].ewm(span=50, adjust=False).mean()
+df['signal'] = np.where(df['fast_ema'] > df['slow_ema'], 1, 0)`
+}
+
+# 3. Strategy Returns Simulation
+df['market_return'] = df['Close'].pct_change()
+df['strategy_return'] = df['market_return'] * df['signal'].shift(1)
+
+# 4. Performance Metrics
+total_strategy_return = (1 + df['strategy_return']).cumprod().iloc[-1] - 1
+sharpe = (df['strategy_return'].mean() / (df['strategy_return'].std() + 1e-9)) * np.sqrt(252)
+
+print(f"Total Strategy Return: {total_strategy_return * 100:.2f}%")
+print(f"Annualized Sharpe Ratio: {sharpe:.2f}")
+`;
+  }, [strategyType, selectedTicker, fastPeriod, slowPeriod, rsiOversold, rsiOverbought]);
+
+  const copyCode = () => {
+    navigator.clipboard.writeText(generatedPythonCode);
+    setCopied(true);
+    toast.success("Python strategy script copied to clipboard!");
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <Navbar />
+
+      <main className="flex-1 mx-auto max-w-7xl w-full px-4 lg:px-6 py-8">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-border">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-xs font-semibold text-purple-400 mb-2">
+              <FlaskConical className="h-3 w-3" /> V3 Quant Strategy & Backtesting Lab
+            </div>
+            <h1 className="text-3xl font-extrabold tracking-tight">
+              Quant <span className="gradient-text">Research Engine</span>
+            </h1>
+            <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+              Build algorithmic trading rules, simulate historical event-driven executions,
+              and rigorously stress-test risk metrics (Sharpe, Drawdown, Win Rate, CAGR).
+            </p>
+          </div>
+
+          {/* Quick Stock Selector */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs text-muted-foreground font-semibold">Asset:</span>
+            {["RELIANCE", "TCS", "HDFCBANK", "INFY", "AAPL", "NVDA"].map((sym) => (
+              <button
+                key={sym}
+                onClick={() => setSelectedTicker(sym)}
+                className={`text-xs px-2.5 py-1 rounded-lg font-mono font-medium border transition ${
+                  selectedTicker === sym
+                    ? "bg-purple-600 text-white border-purple-500"
+                    : "bg-card border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Workspace Grid */}
+        <div className="grid gap-8 lg:grid-cols-12 mt-8">
+          {/* Left Column: Strategy Parameter Builder (4 cols) */}
+          <div className="lg:col-span-4 space-y-6">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-card space-y-5">
+              <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                <Code className="h-4 w-4 text-purple-400" />
+                Strategy Configuration
+              </h3>
+
+              {/* Ticker Search */}
+              <form onSubmit={handleTickerSubmit} className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Target Asset:
+                </label>
+                <div className="flex gap-2">
+                  <Input
+                    value={tickerInput}
+                    onChange={(e) => setTickerInput(e.target.value)}
+                    placeholder="e.g. SBIN, TCS..."
+                    className="h-9 text-xs bg-background"
+                  />
+                  <Button type="submit" size="sm" className="h-9 text-xs">
+                    Load
+                  </Button>
+                </div>
+              </form>
+
+              {/* Strategy Template Selector */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Rule Logic Template:
+                </label>
+                <select
+                  value={strategyType}
+                  onChange={(e) => setStrategyType(e.target.value as "ma-cross" | "rsi-reversion" | "bb-breakout" | "momentum")}
+                  className="w-full h-9 rounded-lg bg-background border border-border text-xs px-3 text-foreground"
+                >
+                  <option value="ma-cross">Moving Average Crossover (Trend Following)</option>
+                  <option value="rsi-reversion">RSI Mean Reversion (Counter-Trend)</option>
+                  <option value="bb-breakout">Bollinger Volatility Breakout</option>
+                  <option value="momentum">Multi-Factor Trend & Momentum</option>
+                </select>
+              </div>
+
+              {/* MA Periods if ma-cross */}
+              {strategyType === "ma-cross" && (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="text-xs text-muted-foreground">Fast EMA (Days):</label>
+                    <Input
+                      type="number"
+                      value={fastPeriod}
+                      onChange={(e) => setFastPeriod(Number(e.target.value))}
+                      className="h-8 text-xs mt-1 bg-background"
+                      min={3}
+                      max={50}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Slow EMA (Days):</label>
+                    <Input
+                      type="number"
+                      value={slowPeriod}
+                      onChange={(e) => setSlowPeriod(Number(e.target.value))}
+                      className="h-8 text-xs mt-1 bg-background"
+                      min={10}
+                      max={200}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* RSI Thresholds if rsi-reversion */}
+              {strategyType === "rsi-reversion" && (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="text-xs text-muted-foreground">Oversold Buy (&lt;):</label>
+                    <Input
+                      type="number"
+                      value={rsiOversold}
+                      onChange={(e) => setRsiOversold(Number(e.target.value))}
+                      className="h-8 text-xs mt-1 bg-background"
+                      min={15}
+                      max={45}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Overbought Exit (&gt;):</label>
+                    <Input
+                      type="number"
+                      value={rsiOverbought}
+                      onChange={(e) => setRsiOverbought(Number(e.target.value))}
+                      className="h-8 text-xs mt-1 bg-background"
+                      min={55}
+                      max={85}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Risk Management: Stop Loss & Take Profit */}
+              <div className="pt-2 border-t border-border space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Risk Management & Position Rules
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-muted-foreground">Stop Loss (%):</label>
+                    <Input
+                      type="number"
+                      value={stopLossPct}
+                      onChange={(e) => setStopLossPct(Number(e.target.value))}
+                      className="h-8 text-xs mt-1 bg-background"
+                      min={1}
+                      max={25}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Take Profit (%):</label>
+                    <Input
+                      type="number"
+                      value={takeProfitPct}
+                      onChange={(e) => setTakeProfitPct(Number(e.target.value))}
+                      className="h-8 text-xs mt-1 bg-background"
+                      min={2}
+                      max={50}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-muted-foreground">Starting Capital (₹ / $):</label>
+                  <Input
+                    type="number"
+                    value={initialCapital}
+                    onChange={(e) => setInitialCapital(Number(e.target.value))}
+                    className="h-8 text-xs mt-1 bg-background"
+                    step={10000}
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-purple-500/10 border border-purple-500/20 p-3 text-xs text-purple-300">
+                💡 <strong>Quant Tip:</strong> Notice how disciplined stop-losses cut tail risk,
+                dramatically improving your Sortino and Sharpe ratios.
+              </div>
+            </div>
+
+            {/* Python Code Exporter Card */}
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-card space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Code className="h-4 w-4 text-purple-400" />
+                  <span className="font-bold text-xs uppercase tracking-wider text-foreground">
+                    Python Code Exporter
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowPythonCode(!showPythonCode)}
+                  className="text-xs h-7"
+                >
+                  {showPythonCode ? "Hide Python" : "Export Python"}
+                </Button>
+              </div>
+
+              {showPythonCode && (
+                <div className="space-y-2 pt-2 border-t border-border">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>pandas + yfinance</span>
+                    <button
+                      onClick={copyCode}
+                      className="inline-flex items-center gap-1 text-primary hover:underline font-mono text-[11px]"
+                    >
+                      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      {copied ? "Copied" : "Copy Code"}
+                    </button>
+                  </div>
+                  <pre className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-56 leading-relaxed">
+                    {generatedPythonCode}
+                  </pre>
+                  <p className="text-[11px] text-muted-foreground">
+                    Paste directly into your Jupyter Notebook or run in the{" "}
+                    <Link to="/advanced" className="text-primary hover:underline font-semibold">
+                      V4 Custom Sandbox →
+                    </Link>
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Performance Analytics Dashboard (8 cols) */}
+          <div className="lg:col-span-8 space-y-6">
+            {histLoading ? (
+              <div className="rounded-2xl border border-border bg-card p-12 text-center text-muted-foreground">
+                Simulating historical execution on {selectedTicker}...
+              </div>
+            ) : !backtestResult ? (
+              <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
+                Unable to simulate strategy. Ensure sufficient historical bars are loaded.
+              </div>
+            ) : (
+              <>
+                {/* Key Performance Metrics Bar */}
+                <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                  <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      Strategy Return
+                    </span>
+                    <div
+                      className={`text-2xl font-bold mt-1 ${
+                        backtestResult.totalReturnPct >= 0 ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {backtestResult.totalReturnPct >= 0 ? "+" : ""}
+                      {backtestResult.totalReturnPct}%
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">
+                      CAGR: {backtestResult.cagrPct}%
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      Benchmark Return
+                    </span>
+                    <div className="text-2xl font-bold mt-1 text-foreground">
+                      {backtestResult.benchmarkReturnPct >= 0 ? "+" : ""}
+                      {backtestResult.benchmarkReturnPct}%
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">Buy & Hold</span>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      Sharpe Ratio
+                    </span>
+                    <div className="text-2xl font-bold mt-1 text-purple-400">
+                      {backtestResult.sharpeRatio}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">
+                      Sortino: {backtestResult.sortinoRatio}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-card p-4">
+                    <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                      Max Drawdown
+                    </span>
+                    <div className="text-2xl font-bold mt-1 text-rose-400">
+                      -{backtestResult.maxDrawdownPct}%
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">Peak-to-Trough</span>
+                  </div>
+                </div>
+
+                {/* Secondary Metrics Bar */}
+                <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                  <div className="rounded-xl border border-border bg-card/60 p-3 text-center">
+                    <span className="text-xs text-muted-foreground">Win Rate %</span>
+                    <div className="text-lg font-bold text-foreground">
+                      {backtestResult.winRatePct}%
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border bg-card/60 p-3 text-center">
+                    <span className="text-xs text-muted-foreground">Profit Factor</span>
+                    <div className="text-lg font-bold text-foreground">
+                      {backtestResult.profitFactor}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border bg-card/60 p-3 text-center">
+                    <span className="text-xs text-muted-foreground">Total Trades</span>
+                    <div className="text-lg font-bold text-foreground">
+                      {backtestResult.totalTrades} ({backtestResult.winningTrades}W /{" "}
+                      {backtestResult.losingTrades}L)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border bg-card/60 p-3 text-center">
+                    <span className="text-xs text-muted-foreground">Avg Return/Trade</span>
+                    <div className="text-lg font-bold text-foreground">
+                      {backtestResult.avgTradeReturnPct}%
+                    </div>
+                  </div>
+                </div>
+
+                {/* Equity Curve Chart */}
+                <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h3 className="font-bold text-sm flex items-center gap-2">
+                        <TrendingUp className="h-4 w-4 text-emerald-400" />
+                        Equity Growth: Strategy vs Benchmark
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Historical equity curve compounded over time starting from ₹
+                        {initialCapital.toLocaleString("en-IN")}.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="h-80 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart
+                        data={backtestResult.equityCurve}
+                        margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" opacity={0.6} />
+                        <XAxis dataKey="date" stroke="#64748b" tick={{ fontSize: 11 }} />
+                        <YAxis
+                          domain={["auto", "auto"]}
+                          stroke="#64748b"
+                          tick={{ fontSize: 11 }}
+                          tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`}
+                        />
+                        <RechartsTooltip
+                          contentStyle={{
+                            backgroundColor: "#0f172a",
+                            borderColor: "#334155",
+                            borderRadius: "12px",
+                            fontSize: "12px",
+                          }}
+                          formatter={(v: number | string) => [`₹${Number(v).toLocaleString("en-IN")}`]}
+                        />
+                        <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                        <Line
+                          type="monotone"
+                          dataKey="strategyValue"
+                          name={`${backtestResult.strategyName}`}
+                          stroke="#a855f7"
+                          strokeWidth={2.5}
+                          dot={false}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="benchmarkValue"
+                          name="Buy & Hold Benchmark"
+                          stroke="#64748b"
+                          strokeWidth={1.5}
+                          strokeDasharray="4 4"
+                          dot={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* Trade Execution Log */}
+                <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-bold text-sm">Historical Trade Executions Log</h3>
+                    <span className="text-xs text-muted-foreground font-mono">
+                      {backtestResult.trades.length} trades recorded
+                    </span>
+                  </div>
+
+                  {backtestResult.trades.length === 0 ? (
+                    <div className="text-xs text-muted-foreground py-4 text-center">
+                      No trades triggered under current thresholds.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-border bg-background/50 text-muted-foreground font-semibold sticky top-0">
+                          <tr>
+                            <th className="p-2.5">#</th>
+                            <th className="p-2.5">Entry Date</th>
+                            <th className="p-2.5">Entry Price</th>
+                            <th className="p-2.5">Exit Date</th>
+                            <th className="p-2.5">Exit Price</th>
+                            <th className="p-2.5">Return %</th>
+                            <th className="p-2.5">Exit Reason</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/60">
+                          {backtestResult.trades.map((t) => {
+                            const isWin = (t.returnPct ?? 0) > 0;
+                            return (
+                              <tr key={t.id} className="hover:bg-accent/40">
+                                <td className="p-2.5 font-mono text-muted-foreground">{t.id}</td>
+                                <td className="p-2.5 font-mono">{t.entryDate}</td>
+                                <td className="p-2.5 font-mono">₹{t.entryPrice.toFixed(2)}</td>
+                                <td className="p-2.5 font-mono">{t.exitDate || "Active"}</td>
+                                <td className="p-2.5 font-mono">
+                                  {t.exitPrice ? `₹${t.exitPrice.toFixed(2)}` : "—"}
+                                </td>
+                                <td
+                                  className={`p-2.5 font-mono font-bold ${
+                                    isWin ? "text-emerald-400" : "text-rose-400"
+                                  }`}
+                                >
+                                  {t.returnPct !== undefined
+                                    ? `${isWin ? "+" : ""}${t.returnPct.toFixed(2)}%`
+                                    : "—"}
+                                </td>
+                                <td className="p-2.5">
+                                  <span
+                                    className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                                      t.reason === "TAKE_PROFIT"
+                                        ? "bg-emerald-500/20 text-emerald-400"
+                                        : t.reason === "STOP_LOSS"
+                                        ? "bg-rose-500/20 text-rose-400"
+                                        : "bg-secondary text-secondary-foreground"
+                                    }`}
+                                  >
+                                    {t.reason || t.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

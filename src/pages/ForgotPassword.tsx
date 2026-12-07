@@ -26,7 +26,7 @@ export default function ForgotPassword() {
           <div className="gradient-primary flex h-10 w-10 items-center justify-center rounded-xl">
             <Sparkles className="h-5 w-5 text-white" />
           </div>
-          <span className="text-xl font-extrabold">Stock<span className="gradient-text">Sense</span></span>
+          <span className="text-xl font-extrabold">Trade<span className="gradient-text">Sense</span></span>
         </Link>
         {sent ? (
           <div className="text-center">

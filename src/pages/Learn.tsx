@@ -254,6 +254,70 @@ const LESSONS: Lesson[] = [
       "Review monthly, not minute-by-minute",
     ],
   },
+  {
+    id: "quant-backtesting",
+    level: "Advanced",
+    title: "Systematic Backtesting & Quant Edge",
+    summary: "How quantitative hedge funds turn rules into statistical edges.",
+    body: [
+      "Quantitative trading replaces emotional discretion with verifiable mathematical rules (e.g. dual moving averages, mean reversion, volatility breakouts).",
+      "Backtesting simulates your strategy on historical bars, accounting for slippage, fees, and execution latency. It answers: 'Did this strategy produce a statistically significant edge in both bull and bear markets?'",
+      "Avoid overfitting (curve-fitting): optimizing 20 parameters to fit past noise will fail on out-of-sample future data. Keep rules simple and robust.",
+    ],
+    takeaways: [
+      "A quant edge is a statistical expectation > 0 over many trades",
+      "Backtesting tests rules across historical market regimes",
+      "Beware overfitting — simplicity outperforms complexity out-of-sample",
+    ],
+  },
+  {
+    id: "sharpe-sortino",
+    level: "Advanced",
+    title: "Sharpe, Sortino & Max Drawdown",
+    summary: "Never look at return alone — always measure risk-adjusted return.",
+    body: [
+      "Sharpe Ratio = (Portfolio Return − Risk-Free Rate) ÷ Total Volatility. A Sharpe > 1.0 is good; > 2.0 is institutional grade. It penalizes volatility in both directions.",
+      "Sortino Ratio only penalizes DOWNSIDE volatility. Since upside volatility is profitable, Sortino gives a clearer picture for asymmetric trend-following strategies.",
+      "Maximum Drawdown (MDD) is the largest peak-to-trough capital loss. A strategy returning 30% with a 50% drawdown will cause most traders to capitulate at the exact bottom.",
+    ],
+    takeaways: [
+      "Sharpe measures excess return per unit of total risk",
+      "Sortino measures excess return per unit of bad (downside) risk",
+      "Max Drawdown dictates real-world survivability",
+    ],
+  },
+  {
+    id: "portfolio-optimization",
+    level: "Advanced",
+    title: "Modern Portfolio Theory & Efficient Frontier",
+    summary: "Harry Markowitz's Nobel Prize-winning allocation framework.",
+    body: [
+      "By combining assets with low or negative correlation, you can increase expected portfolio return while simultaneously reducing total variance (risk).",
+      "The Efficient Frontier is the set of optimal portfolios that offer the maximum possible expected return for a given level of risk.",
+      "The Maximum Sharpe Portfolio (tangency portfolio) sits at the highest point of capital allocation efficiency.",
+    ],
+    takeaways: [
+      "Correlation between assets is the engine of diversification",
+      "The Efficient Frontier plots the boundary of optimal risk vs return",
+      "Max Sharpe Portfolio maximizes return per unit of volatility",
+    ],
+  },
+  {
+    id: "ml-time-series",
+    level: "Advanced",
+    title: "Machine Learning in Financial Forecasting",
+    summary: "How GCN, GRU, and Transformer architectures predict multi-day trends.",
+    body: [
+      "Traditional models treat stocks as isolated series. Advanced architectures like Trade Sense Universal TGT use Graph Convolutional Networks (GCN) to model peer sector influence (e.g., how Reliance affects energy peers).",
+      "Gated Recurrent Units (GRU) process sequential price momentum, while Multi-Head Self-Attention Transformers capture long-range macroeconomic regime shifts.",
+      "A learnable Fusion Head blends all three representations into probabilistic price trajectories and directional conviction scores.",
+    ],
+    takeaways: [
+      "GCN models peer and supply-chain network effects",
+      "Transformers capture long-term macro dependencies",
+      "Fusion heads combine short-term momentum and macro structure",
+    ],
+  },
 ];
 
 function SipCalculator() {
@@ -391,14 +455,14 @@ export default function Learn() {
 
       <section className="gradient-hero">
         <div className="mx-auto max-w-6xl px-4 lg:px-6 pt-14 pb-10 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3.5 py-1.5 text-xs font-medium backdrop-blur">
-            <GraduationCap className="h-3.5 w-3.5 text-primary" /> Free Learning · 15 Lessons
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1 text-xs font-medium text-foreground">
+            <GraduationCap className="h-3.5 w-3.5" /> Trade Sense Academy · 19 Comprehensive Modules
           </div>
           <h1 className="mt-5 text-4xl sm:text-5xl font-extrabold tracking-tight">
-            Learn the <span className="gradient-text">Indian Stock Market</span>
+            Learn Markets. <span className="gradient-text">From Beginner to Quant.</span>
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-muted-foreground">
-            From "What is a stock?" to advanced indicators — bite-sized lessons plus interactive calculators.
+          <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm sm:text-base leading-relaxed">
+            From "What is a stock?" to quantitative backtesting, Sharpe ratios, and modern portfolio optimization — with your personal AI mentor on every lesson.
           </p>
         </div>
       </section>
@@ -465,7 +529,7 @@ export default function Learn() {
       {active && (
         <div
           onClick={() => setActive(null)}
-          className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/70 flex items-start sm:items-center justify-center p-4 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}

@@ -1,4 +1,4 @@
-// Streaming chat client for the StockSense AI chat edge function
+// Streaming chat client for the Trade Sense AI chat edge function
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -63,7 +63,7 @@ export async function streamChat({ messages, onDelta, onDone, onError, signal }:
     }
     onDone();
   } catch (err) {
-    if ((err as any)?.name === "AbortError") {
+    if (err instanceof Error && err.name === "AbortError") {
       onDone();
       return;
     }

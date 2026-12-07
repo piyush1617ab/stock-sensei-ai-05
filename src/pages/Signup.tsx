@@ -30,7 +30,7 @@ export default function Signup() {
     const { error } = await signUp(email, password, name);
     setLoading(false);
     if (error) toast.error(error);
-    else { toast.success("Welcome to StockSense AI! 🎉"); navigate("/"); }
+    else { toast.success("Welcome to Trade Sense! 🎉"); navigate("/"); }
   };
 
   const s = strengthLabel(password);
@@ -43,7 +43,7 @@ export default function Signup() {
           <div className="gradient-primary flex h-10 w-10 items-center justify-center rounded-xl">
             <Sparkles className="h-5 w-5 text-white" />
           </div>
-          <span className="text-xl font-extrabold">Stock<span className="gradient-text">Sense</span></span>
+          <span className="text-xl font-extrabold">Trade<span className="gradient-text">Sense</span></span>
         </Link>
         <h1 className="text-2xl font-extrabold tracking-tight text-center">Create your account</h1>
         <form onSubmit={submit} className="mt-6 space-y-4">

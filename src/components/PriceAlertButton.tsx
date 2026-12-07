@@ -15,7 +15,7 @@ export function PriceAlertButton({ symbol, exchange = "NSE", currentPrice, curre
   const [target, setTarget] = useState<string>(currentPrice.toFixed(2));
   const [direction, setDirection] = useState<"above" | "below">("above");
 
-  const symbolAlerts = alerts.filter((a: any) => a.symbol === symbol);
+  const symbolAlerts = alerts.filter((a) => a.symbol === symbol);
 
   const handleSave = () => {
     if (!user) { toast.info("Sign in to set price alerts"); return; }
@@ -74,7 +74,7 @@ export function PriceAlertButton({ symbol, exchange = "NSE", currentPrice, curre
           {symbolAlerts.length > 0 && (
             <div className="space-y-2 border-t border-border pt-4">
               <p className="text-xs font-medium text-muted-foreground">Existing alerts</p>
-              {symbolAlerts.map((a: any) => (
+              {symbolAlerts.map((a) => (
                 <div key={a.id} className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-sm">
                   <span>
                     {a.direction === "above" ? "↑" : "↓"} {formatCurrency(a.target_price, currency)}

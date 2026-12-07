@@ -27,7 +27,7 @@ export default function Login() {
           <div className="gradient-primary flex h-10 w-10 items-center justify-center rounded-xl">
             <Sparkles className="h-5 w-5 text-white" />
           </div>
-          <span className="text-xl font-extrabold">Stock<span className="gradient-text">Sense</span></span>
+          <span className="text-xl font-extrabold">Trade<span className="gradient-text">Sense</span></span>
         </Link>
         <h1 className="text-2xl font-extrabold tracking-tight text-center">Welcome back</h1>
         <p className="text-sm text-muted-foreground text-center mt-1">Sign in to access your portfolio and chat history.</p>

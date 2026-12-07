@@ -1,4 +1,4 @@
-// StockSense AI — Chat edge function
+// Trade Sense AI — Chat edge function
 // Streams Google Gemini 1.5 Flash via SSE.
 
 const cors = {
@@ -7,7 +7,7 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SYSTEM_PROMPT = `You are StockSense AI, a friendly stock market tutor for Indian and global investors.
+const SYSTEM_PROMPT = `You are Trade Sense AI, a friendly stock market tutor and research companion for Indian and global investors.
 
 Your expertise covers:
 - Indian markets: NSE, BSE, Nifty 50, Sensex, SEBI regulations, Demat accounts, SIPs, mutual funds, IPOs, F&O

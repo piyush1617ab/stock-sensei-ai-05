@@ -29,7 +29,7 @@ const SUGGESTED = [
 ];
 
 function buildContext(lesson: Lesson, userLevel: Level, risk: Risk): string {
-  return `I'm currently studying the lesson **"${lesson.title}"** on StockSense AI.
+  return `I'm currently studying the lesson **"${lesson.title}"** on Trade Sense.
 
 **My experience level:** ${userLevel}
 **My risk appetite:** ${risk}

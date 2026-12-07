@@ -5,20 +5,27 @@ import remarkGfm from "remark-gfm";
 import { Navbar } from "@/components/Navbar";
 import { streamChat, type ChatMessage } from "@/services/chat";
 import { useAuth } from "@/contexts/AuthContext";
-import { useConversations, useMessages, persistMessage } from "@/hooks/useChatHistory";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
+import { useConversations, useMessages, persistMessage } from "@/hooks/useChatHistory";
 
-const SUGGESTIONS = [
-  "What is a stock and how does it work?",
-  "How do I start investing in India with ₹500?",
-  "Explain RSI in simple terms",
-  "What is the difference between NSE and BSE?",
-  "Are SIPs safe for beginners?",
-  "Explain P/E ratio with an example",
+const BEGINNER_SUGGESTIONS = [
+  "What is a stock and how do shares generate wealth?",
+  "How do I start investing in India with ₹1,000 via SIP?",
+  "Explain P/E and Debt-to-Equity ratios with examples",
+  "What is the difference between NSE, BSE, and Nifty 50?",
+];
+
+const QUANT_SUGGESTIONS = [
+  "How does a 50/200 EMA Golden Cross strategy work?",
+  "Explain Sharpe ratio vs Sortino ratio and downside volatility",
+  "How does Markowitz Efficient Frontier calculate optimal asset weights?",
+  "What causes false breakouts in RSI mean-reversion systems?",
 ];
 
 export default function Chatbot() {
+  const [params] = useSearchParams();
+  const queryParam = params.get("q");
   const { user } = useAuth();
   const { conversations, createConv, deleteConv } = useConversations();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -42,6 +49,15 @@ export default function Chatbot() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
+
+  // Handle auto query parameter from URL (?q=...)
+  const autoSentRef = useRef(false);
+  useEffect(() => {
+    if (queryParam && !autoSentRef.current && messages.length === 0 && !streaming) {
+      autoSentRef.current = true;
+      send(queryParam);
+    }
+  }, [queryParam, messages.length, streaming]);
 
   const startNew = () => {
     setActiveId(null);
@@ -171,10 +187,10 @@ export default function Chatbot() {
             </div>
             <div className="flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="font-bold">StockSense AI</h1>
-                <span className="h-2 w-2 rounded-full bg-success animate-pulse-slow" />
+                <h1 className="font-bold">Trade Sense AI Tutor</h1>
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse-slow" />
               </div>
-              <p className="text-xs text-muted-foreground">Powered by Gemini · Ask about stocks &amp; investing</p>
+              <p className="text-xs text-muted-foreground">Powered by Gemini · Guiding Beginners &amp; Advanced Quants</p>
             </div>
           </div>
 
@@ -186,18 +202,50 @@ export default function Chatbot() {
 
           <div ref={scrollRef} className="flex-1 overflow-y-auto py-6 space-y-4 min-h-[50vh]">
             {messages.length === 0 ? (
-              <div className="text-center py-10">
-                <div className="gradient-primary inline-flex h-16 w-16 rounded-2xl items-center justify-center">
-                  <Sparkles className="h-8 w-8 text-white" />
+              <div className="text-center py-8">
+                <div className="gradient-primary inline-flex h-14 w-14 rounded-2xl items-center justify-center shadow-md">
+                  <Sparkles className="h-7 w-7 text-white" />
                 </div>
-                <h2 className="mt-4 text-2xl font-extrabold">StockSense AI</h2>
-                <p className="text-sm text-muted-foreground mt-1">Your personal stock market tutor.</p>
-                <div className="mt-8 grid gap-2 sm:grid-cols-2 max-w-2xl mx-auto">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} onClick={() => send(s)} className="text-left rounded-xl border border-border bg-card hover:bg-accent transition p-3 text-sm">
-                      {s}
-                    </button>
-                  ))}
+                <h2 className="mt-3 text-2xl font-extrabold tracking-tight">Trade Sense AI Tutor</h2>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
+                  Ask anything about stock valuations, balance sheets, technical setups, backtesting rules, or portfolio math.
+                </p>
+
+                {/* Suggestions Container */}
+                <div className="mt-6 max-w-2xl mx-auto space-y-4 text-left">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary block mb-2">
+                      Beginner Investor Foundations
+                    </span>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {BEGINNER_SUGGESTIONS.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => send(s)}
+                          className="text-left rounded-xl border border-border bg-card hover:bg-accent hover:border-primary/40 transition p-3 text-xs leading-relaxed"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-purple-400 block mb-2">
+                      Quantitative Strategy &amp; Risk Analytics
+                    </span>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {QUANT_SUGGESTIONS.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => send(s)}
+                          className="text-left rounded-xl border border-border bg-card hover:bg-accent hover:border-purple-400/40 transition p-3 text-xs leading-relaxed"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : (

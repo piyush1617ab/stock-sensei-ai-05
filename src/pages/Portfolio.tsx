@@ -129,7 +129,7 @@ export default function Portfolio() {
           onClose={() => { setShowAdd(false); setEditingId(null); }}
           onSave={(payload) => {
             if (editingId) update({ id: editingId, ...payload });
-            else add(payload as any);
+            else add(payload);
             setShowAdd(false);
             setEditingId(null);
           }}

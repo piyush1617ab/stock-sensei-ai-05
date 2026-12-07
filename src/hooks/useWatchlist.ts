@@ -57,11 +57,11 @@ export function useWatchlist() {
   return {
     items,
     isLoading,
-    isInWatchlist: (symbol: string) => items.some((i: any) => i.symbol === symbol),
+    isInWatchlist: (symbol: string) => items.some((i) => i.symbol === symbol),
     add: addMutation.mutate,
     remove: removeMutation.mutate,
     toggle: (symbol: string, exchange = "NSE") => {
-      if (items.some((i: any) => i.symbol === symbol)) removeMutation.mutate(symbol);
+      if (items.some((i) => i.symbol === symbol)) removeMutation.mutate(symbol);
       else addMutation.mutate({ symbol, exchange });
     },
   };
