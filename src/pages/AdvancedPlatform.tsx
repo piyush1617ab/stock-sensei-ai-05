@@ -1,11 +1,16 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { SearchBar } from "@/components/SearchBar";
 import {
   optimizePortfolio,
   OptimizationResult,
 } from "@/services/portfolioOptimizer";
+import {
+  fetchTGTForecast,
+  TGTForecastResult,
+} from "@/services/tgtInference";
 import {
   ScatterChart,
   Scatter,
@@ -33,6 +38,7 @@ import {
   Terminal,
   Loader2,
 } from "lucide-react";
+import { useStockHistory } from "@/hooks/useStock";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +47,30 @@ import { Badge } from "@/components/ui/badge";
 export default function AdvancedPlatform() {
   const [isExecuting, setIsExecuting] = useState(false);
   const [executionLogs, setExecutionLogs] = useState<string[] | null>(null);
+  const [tgtTicker, setTgtTicker] = useState<{ symbol: string; exchange: string }>({
+    symbol: "RELIANCE",
+    exchange: "NSE",
+  });
+  const [tgtForecast, setTgtForecast] = useState<TGTForecastResult | null>(null);
+  const [tgtLoading, setTgtLoading] = useState<boolean>(false);
+
+  const { data: tgtHist } = useStockHistory(tgtTicker.symbol, tgtTicker.exchange, "6mo");
+
+  useEffect(() => {
+    if (!tgtHist?.points || tgtHist.points.length < 20) return;
+    let active = true;
+    setTgtLoading(true);
+    fetchTGTForecast(tgtTicker.symbol, tgtTicker.exchange, tgtHist.points, 5)
+      .then((res) => {
+        if (active) setTgtForecast(res);
+      })
+      .finally(() => {
+        if (active) setTgtLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tgtHist, tgtTicker]);
 
   const handleRunScript = () => {
     setIsExecuting(true);
@@ -453,18 +483,72 @@ export default function AdvancedPlatform() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-primary/30 bg-primary/10 p-4 flex items-center justify-between flex-wrap gap-4">
-                <div>
-                  <h5 className="font-bold text-sm text-primary">Run Live TGT Predictions</h5>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Generate multi-day price trajectories and direction conviction for any stock worldwide.
-                  </p>
+              <div className="rounded-xl border border-primary/30 bg-primary/10 p-5 space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-4">
+                  <div>
+                    <h5 className="font-bold text-sm text-primary">
+                      Live 5-Day TGT Inference ({tgtTicker.symbol} · {tgtTicker.exchange})
+                    </h5>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Connects to FastAPI PyTorch backend (`ml_backend/app.py`) when running, with calibrated client fallback.
+                    </p>
+                  </div>
+                  <div className="w-full sm:w-72">
+                    <SearchBar
+                      size="compact"
+                      placeholder="Pick any NSE / BSE / Global stock..."
+                      onSelect={(r) => setTgtTicker({ symbol: r.symbol, exchange: r.exchange })}
+                    />
+                  </div>
                 </div>
-                <Link to="/stock/RELIANCE">
-                  <Button size="sm" className="gradient-primary text-white text-xs">
-                    View Live TGT Forecast in V1 Stock View <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                  </Button>
-                </Link>
+
+                {tgtLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground py-3">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                    Running TGT forward pass for {tgtTicker.symbol}...
+                  </div>
+                ) : tgtForecast ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="rounded-lg border border-border bg-background/70 p-3">
+                        <div className="text-[10px] text-muted-foreground uppercase">Last Close</div>
+                        <div className="text-base font-bold font-mono">₹{tgtForecast.last_close}</div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-background/70 p-3">
+                        <div className="text-[10px] text-muted-foreground uppercase">5D Expected Return</div>
+                        <div className={`text-base font-bold font-mono ${tgtForecast.expected_return_pct >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          {tgtForecast.expected_return_pct >= 0 ? "+" : ""}{tgtForecast.expected_return_pct}%
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-background/70 p-3">
+                        <div className="text-[10px] text-muted-foreground uppercase">Direction / Confidence</div>
+                        <div className="text-base font-bold font-mono">
+                          {tgtForecast.direction} ({tgtForecast.confidence_pct}%)
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-background/70 p-3">
+                        <div className="text-[10px] text-muted-foreground uppercase">Inference Engine</div>
+                        <div className="text-xs font-mono text-primary truncate">{tgtForecast.source}</div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-5 gap-2">
+                      {tgtForecast.forecast_prices.map((p, idx) => (
+                        <div key={idx} className="rounded-lg border border-border bg-card p-2 text-center">
+                          <div className="text-[10px] text-muted-foreground font-mono">Day +{idx + 1}</div>
+                          <div className="text-xs font-bold font-mono mt-0.5">₹{p}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="flex justify-end">
+                  <Link to={`/stock/${tgtTicker.symbol}?ex=${tgtTicker.exchange}`}>
+                    <Button size="sm" className="gradient-primary text-white text-xs">
+                      Open Full {tgtTicker.symbol} Terminal <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                    </Button>
+                  </Link>
+                </div>
               </div>
             </div>
           </TabsContent>

@@ -7,8 +7,14 @@ import {
   calculateBollingerBands,
   computeAllIndicators,
 } from "@/services/technicalAnalysis";
-import { runBacktest } from "@/services/backtester";
+import {
+  runBacktest,
+  runParameterSweep,
+  runWalkForwardOptimization,
+} from "@/services/backtester";
 import { optimizePortfolio } from "@/services/portfolioOptimizer";
+import { searchLocalCatalog, resolveDirectTickerOptions } from "@/services/stocks";
+import { computeFallbackTGTForecast } from "@/services/tgtInference";
 
 function buildSyntheticBars(count: number, startPrice = 100): PricePoint[] {
   const bars: PricePoint[] = [];
@@ -145,5 +151,50 @@ describe("Markowitz Portfolio Optimizer", () => {
     expect(opt.minVolatilityPortfolio.annualVolatilityPct).toBeLessThanOrEqual(
       opt.maxSharpePortfolio.annualVolatilityPct + 1e-6
     );
+  });
+});
+
+describe("Parameter Sweep, Walk-Forward, NSE/BSE Search & TGT Inference", () => {
+  it("runs ranked parameter sweep and 4-fold walk-forward validation", () => {
+    const bars = buildSyntheticBars(240);
+    const base = {
+      name: "EMA Cross",
+      type: "ma-cross" as const,
+      fastPeriod: 9,
+      slowPeriod: 21,
+      rsiOversold: 30,
+      rsiOverbought: 70,
+      stopLossPct: 3,
+      takeProfitPct: 7,
+      initialCapital: 100000,
+    };
+
+    const sweep = runParameterSweep(bars, base);
+    expect(sweep.length).toBeGreaterThan(8);
+    expect(sweep[0].sharpeRatio).toBeGreaterThanOrEqual(sweep[sweep.length - 1].sharpeRatio);
+
+    const wf = runWalkForwardOptimization(bars, base, 4);
+    expect(wf.folds).toHaveLength(4);
+    expect(Number.isFinite(wf.avgOosSharpe)).toBe(true);
+    expect(Number.isFinite(wf.cumulativeOosReturnPct)).toBe(true);
+  });
+
+  it("resolves NSE/BSE tickers including 6-digit BSE scrip codes and direct suffixes", () => {
+    const localRel = searchLocalCatalog("RELIANCE");
+    expect(localRel.some((r) => r.ticker === "RELIANCE.NS")).toBe(true);
+
+    const directBseCode = resolveDirectTickerOptions("500325");
+    expect(directBseCode[0]).toMatchObject({ ticker: "500325.BO", exchange: "BSE" });
+
+    const directCustom = resolveDirectTickerOptions("SUZLON");
+    expect(directCustom.map((d) => d.ticker)).toEqual(["SUZLON.NS", "SUZLON.BO"]);
+  });
+
+  it("produces calibrated 5-day TGT forecast trajectory", () => {
+    const bars = buildSyntheticBars(60);
+    const tgt = computeFallbackTGTForecast("RELIANCE", "NSE", bars, 5);
+    expect(tgt.forecast_prices).toHaveLength(5);
+    expect(tgt.confidence_pct).toBeGreaterThanOrEqual(52);
+    expect(tgt.confidence_pct).toBeLessThanOrEqual(91);
   });
 });

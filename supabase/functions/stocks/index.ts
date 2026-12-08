@@ -28,7 +28,8 @@ function buildTicker(symbol: string, exchange: string): string {
   const sym = symbol.toUpperCase().trim();
   if (sym.startsWith("^")) return sym; // index
   if (sym.includes("=")) return sym; // futures/forex like GC=F, INR=X
-  if (sym.includes(".")) return sym; // already formatted
+  if (sym.includes(".")) return sym; // already formatted (.NS, .BO, etc.)
+  if (/^\d{5,6}$/.test(sym)) return `${sym}.BO`; // numeric BSE scrip code
   if (GLOBAL_TICKERS.has(sym)) return sym;
   if (exchange === "BSE") return `${sym}.BO`;
   return `${sym}.NS`;
@@ -274,28 +275,38 @@ async function fetchHistory(symbol: string, exchange: string, period: string) {
 
 async function searchStocks(query: string) {
   if (!query || query.length < 1) return { results: [] };
-  const cacheKey = `search:${query.toLowerCase()}`;
+  const clean = query.trim();
+  const cacheKey = `search:v2:${clean.toLowerCase()}`;
   try {
-    const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=8&newsCount=0`;
+    const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(clean)}&quotesCount=20&newsCount=0&enableFuzzyQuery=true`;
     const json = await yfetch(url);
-    const results = (json?.quotes || [])
-      .filter((q: any) => q.symbol && (q.quoteType === "EQUITY" || q.quoteType === "ETF" || q.quoteType === "INDEX"))
-      .map((q: any) => {
-        const sym = q.symbol;
-        let exchange = "NASDAQ";
-        let display = sym;
-        if (sym.endsWith(".NS")) { exchange = "NSE"; display = sym.replace(".NS", ""); }
-        else if (sym.endsWith(".BO")) { exchange = "BSE"; display = sym.replace(".BO", ""); }
-        return {
-          symbol: display,
-          ticker: sym,
-          name: q.shortname || q.longname || sym,
-          exchange,
-          type: q.quoteType,
-        };
-      });
-    const data = { results };
-    await writeCache(cacheKey, query, "ANY", "search", data);
+    const rawQuotes = (json?.quotes || []).filter(
+      (q: any) => q.symbol && (q.quoteType === "EQUITY" || q.quoteType === "ETF" || q.quoteType === "INDEX")
+    );
+
+    const mapped = rawQuotes.map((q: any) => {
+      const sym = q.symbol as string;
+      let exchange = q.exchDisp || "NASDAQ";
+      let display = sym;
+      if (sym.endsWith(".NS")) { exchange = "NSE"; display = sym.replace(".NS", ""); }
+      else if (sym.endsWith(".BO")) { exchange = "BSE"; display = sym.replace(".BO", ""); }
+      return {
+        symbol: display,
+        ticker: sym,
+        name: q.shortname || q.longname || sym,
+        exchange,
+        type: q.quoteType,
+      };
+    });
+
+    // Prioritize NSE & BSE listings so Indian equities surface first
+    mapped.sort((a: any, b: any) => {
+      const rank = (ex: string) => (ex === "NSE" ? 0 : ex === "BSE" ? 1 : 2);
+      return rank(a.exchange) - rank(b.exchange);
+    });
+
+    const data = { results: mapped.slice(0, 15) };
+    await writeCache(cacheKey, clean, "ANY", "search", data);
     return data;
   } catch (err) {
     const cached = await readCache(cacheKey);

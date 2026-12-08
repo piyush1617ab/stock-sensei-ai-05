@@ -281,3 +281,172 @@ export function runBacktest(
     trades,
   };
 }
+
+export interface SweepRow {
+  label: string;
+  fastPeriod: number;
+  slowPeriod: number;
+  rsiOversold: number;
+  rsiOverbought: number;
+  totalReturnPct: number;
+  cagrPct: number;
+  sharpeRatio: number;
+  maxDrawdownPct: number;
+  winRatePct: number;
+  totalTrades: number;
+}
+
+export interface WalkForwardFold {
+  fold: number;
+  inSampleRange: string;
+  outSampleRange: string;
+  bestParamsLabel: string;
+  isSharpe: number;
+  oosReturnPct: number;
+  oosSharpe: number;
+  oosMaxDrawdownPct: number;
+  oosTrades: number;
+}
+
+export interface WalkForwardResult {
+  folds: WalkForwardFold[];
+  avgIsSharpe: number;
+  avgOosSharpe: number;
+  cumulativeOosReturnPct: number;
+  efficiencyRatio: number;
+}
+
+export function runParameterSweep(
+  points: PricePoint[],
+  baseParams: StrategyParams
+): SweepRow[] {
+  if (points.length < 40) return [];
+  const rows: SweepRow[] = [];
+
+  if (baseParams.type === "rsi-reversion") {
+    const oversoldGrid = [25, 30, 35, 40];
+    const overboughtGrid = [65, 70, 75, 80];
+    for (const os of oversoldGrid) {
+      for (const ob of overboughtGrid) {
+        const res = runBacktest(points, {
+          ...baseParams,
+          rsiOversold: os,
+          rsiOverbought: ob,
+          name: `RSI ${os}/${ob}`,
+        });
+        rows.push({
+          label: `RSI ${os} / ${ob}`,
+          fastPeriod: baseParams.fastPeriod,
+          slowPeriod: baseParams.slowPeriod,
+          rsiOversold: os,
+          rsiOverbought: ob,
+          totalReturnPct: res.totalReturnPct,
+          cagrPct: res.cagrPct,
+          sharpeRatio: res.sharpeRatio,
+          maxDrawdownPct: res.maxDrawdownPct,
+          winRatePct: res.winRatePct,
+          totalTrades: res.totalTrades,
+        });
+      }
+    }
+  } else {
+    const fastGrid = [5, 9, 12, 15];
+    const slowGrid = [21, 34, 50, 89];
+    for (const fast of fastGrid) {
+      for (const slow of slowGrid) {
+        if (fast >= slow) continue;
+        const res = runBacktest(points, {
+          ...baseParams,
+          fastPeriod: fast,
+          slowPeriod: slow,
+          name: `EMA ${fast}/${slow}`,
+        });
+        rows.push({
+          label: `EMA ${fast} / ${slow}`,
+          fastPeriod: fast,
+          slowPeriod: slow,
+          rsiOversold: baseParams.rsiOversold,
+          rsiOverbought: baseParams.rsiOverbought,
+          totalReturnPct: res.totalReturnPct,
+          cagrPct: res.cagrPct,
+          sharpeRatio: res.sharpeRatio,
+          maxDrawdownPct: res.maxDrawdownPct,
+          winRatePct: res.winRatePct,
+          totalTrades: res.totalTrades,
+        });
+      }
+    }
+  }
+
+  return rows.sort((a, b) => b.sharpeRatio - a.sharpeRatio);
+}
+
+export function runWalkForwardOptimization(
+  points: PricePoint[],
+  baseParams: StrategyParams,
+  numFolds = 4
+): WalkForwardResult {
+  if (points.length < 160) {
+    throw new Error("Walk-forward optimization requires at least 160 historical bars.");
+  }
+
+  const foldSize = Math.floor(points.length / (numFolds + 1));
+  const isWindow = Math.max(80, foldSize * 2);
+  const oosWindow = Math.max(35, foldSize);
+
+  const folds: WalkForwardFold[] = [];
+  let compoundedOos = 1;
+
+  for (let f = 0; f < numFolds; f++) {
+    const isStart = f * Math.floor((points.length - isWindow - oosWindow) / Math.max(1, numFolds - 1));
+    const isEnd = isStart + isWindow;
+    const oosStart = isEnd;
+    const oosEnd = Math.min(points.length, oosStart + oosWindow);
+    if (oosEnd - oosStart < 30) break;
+
+    const isSlice = points.slice(isStart, isEnd);
+    const oosSlice = points.slice(oosStart, oosEnd);
+
+    const sweep = runParameterSweep(isSlice, baseParams);
+    const best = sweep[0];
+    if (!best) continue;
+
+    const oosRes = runBacktest(oosSlice, {
+      ...baseParams,
+      fastPeriod: best.fastPeriod,
+      slowPeriod: best.slowPeriod,
+      rsiOversold: best.rsiOversold,
+      rsiOverbought: best.rsiOverbought,
+      name: best.label,
+    });
+
+    compoundedOos *= 1 + oosRes.totalReturnPct / 100;
+    folds.push({
+      fold: f + 1,
+      inSampleRange: `${isSlice[0].date} → ${isSlice[isSlice.length - 1].date}`,
+      outSampleRange: `${oosSlice[0].date} → ${oosSlice[oosSlice.length - 1].date}`,
+      bestParamsLabel: best.label,
+      isSharpe: best.sharpeRatio,
+      oosReturnPct: oosRes.totalReturnPct,
+      oosSharpe: oosRes.sharpeRatio,
+      oosMaxDrawdownPct: oosRes.maxDrawdownPct,
+      oosTrades: oosRes.totalTrades,
+    });
+  }
+
+  const avgIsSharpe =
+    folds.length > 0 ? +(folds.reduce((a, f) => a + f.isSharpe, 0) / folds.length).toFixed(2) : 0;
+  const avgOosSharpe =
+    folds.length > 0 ? +(folds.reduce((a, f) => a + f.oosSharpe, 0) / folds.length).toFixed(2) : 0;
+  const cumulativeOosReturnPct = +((compoundedOos - 1) * 100).toFixed(2);
+  const efficiencyRatio =
+    avgIsSharpe > 0 ? +Math.max(0, avgOosSharpe / avgIsSharpe).toFixed(2) : 0;
+
+  return {
+    folds,
+    avgIsSharpe,
+    avgOosSharpe,
+    cumulativeOosReturnPct,
+    efficiencyRatio,
+  };
+}

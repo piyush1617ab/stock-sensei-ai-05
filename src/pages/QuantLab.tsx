@@ -5,8 +5,12 @@ import { Footer } from "@/components/Footer";
 import { useStock, useStockHistory } from "@/hooks/useStock";
 import {
   runBacktest,
+  runParameterSweep,
+  runWalkForwardOptimization,
   StrategyParams,
   BacktestResult,
+  SweepRow,
+  WalkForwardResult,
 } from "@/services/backtester";
 import {
   LineChart,
@@ -104,6 +108,40 @@ export default function QuantLab() {
     takeProfitPct,
     initialCapital,
   ]);
+
+  const sweepResults = useMemo<SweepRow[]>(() => {
+    if (!hist?.points || hist.points.length < 40) return [];
+    return runParameterSweep(hist.points, {
+      name: strategyType,
+      type: strategyType,
+      fastPeriod,
+      slowPeriod,
+      rsiOversold,
+      rsiOverbought,
+      stopLossPct,
+      takeProfitPct,
+      initialCapital,
+    });
+  }, [hist, strategyType, fastPeriod, slowPeriod, rsiOversold, rsiOverbought, stopLossPct, takeProfitPct, initialCapital]);
+
+  const walkForwardResult = useMemo<WalkForwardResult | null>(() => {
+    if (!hist?.points || hist.points.length < 160) return null;
+    try {
+      return runWalkForwardOptimization(hist.points, {
+        name: strategyType,
+        type: strategyType,
+        fastPeriod,
+        slowPeriod,
+        rsiOversold,
+        rsiOverbought,
+        stopLossPct,
+        takeProfitPct,
+        initialCapital,
+      });
+    } catch {
+      return null;
+    }
+  }, [hist, strategyType, fastPeriod, slowPeriod, rsiOversold, rsiOverbought, stopLossPct, takeProfitPct, initialCapital]);
 
   const handleTickerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -622,6 +660,120 @@ print(f"Annualized Sharpe Ratio: {sharpe:.2f}")
                       </table>
                     </div>
                   )}
+                </div>
+
+                {/* Parameter Sweep & Walk-Forward Optimization */}
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <h3 className="font-bold text-sm">Strategy Parameter Sweep (Top Combos)</h3>
+                        <p className="text-xs text-muted-foreground">Ranked by Sharpe Ratio; click Apply to load parameters.</p>
+                      </div>
+                      <Badge variant="secondary" className="font-mono text-[10px]">{sweepResults.length} runs</Badge>
+                    </div>
+                    <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-border text-muted-foreground">
+                          <tr>
+                            <th className="p-2">Params</th>
+                            <th className="p-2">Sharpe</th>
+                            <th className="p-2">Return %</th>
+                            <th className="p-2">Max DD</th>
+                            <th className="p-2 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {sweepResults.slice(0, 8).map((row) => (
+                            <tr key={row.label} className="hover:bg-accent/40">
+                              <td className="p-2 font-mono font-semibold">{row.label}</td>
+                              <td className="p-2 font-mono text-primary">{row.sharpeRatio}</td>
+                              <td className={`p-2 font-mono ${row.totalReturnPct >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                {row.totalReturnPct >= 0 ? "+" : ""}{row.totalReturnPct}%
+                              </td>
+                              <td className="p-2 font-mono text-rose-400">-{row.maxDrawdownPct}%</td>
+                              <td className="p-2 text-right">
+                                <button
+                                  onClick={() => {
+                                    setFastPeriod(row.fastPeriod);
+                                    setSlowPeriod(row.slowPeriod);
+                                    setRsiOversold(row.rsiOversold);
+                                    setRsiOverbought(row.rsiOverbought);
+                                    toast.success(`Applied ${row.label}`);
+                                  }}
+                                  className="text-[11px] font-semibold text-primary hover:underline"
+                                >
+                                  Apply
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-border bg-card p-6 shadow-card">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <h3 className="font-bold text-sm">Walk-Forward Out-of-Sample Validation</h3>
+                        <p className="text-xs text-muted-foreground">Rolling In-Sample optimization → unseen OOS evaluation.</p>
+                      </div>
+                      {walkForwardResult && (
+                        <Badge className="font-mono text-[10px]">
+                          Eff. Ratio: {walkForwardResult.efficiencyRatio}
+                        </Badge>
+                      )}
+                    </div>
+                    {!walkForwardResult ? (
+                      <div className="text-xs text-muted-foreground py-6 text-center">
+                        Requires at least 160 bars for walk-forward splits.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="rounded-lg bg-muted/40 p-2">
+                            <div className="text-[10px] text-muted-foreground">Avg IS Sharpe</div>
+                            <div className="font-mono font-bold text-sm">{walkForwardResult.avgIsSharpe}</div>
+                          </div>
+                          <div className="rounded-lg bg-muted/40 p-2">
+                            <div className="text-[10px] text-muted-foreground">Avg OOS Sharpe</div>
+                            <div className="font-mono font-bold text-sm text-primary">{walkForwardResult.avgOosSharpe}</div>
+                          </div>
+                          <div className="rounded-lg bg-muted/40 p-2">
+                            <div className="text-[10px] text-muted-foreground">Cum. OOS Return</div>
+                            <div className={`font-mono font-bold text-sm ${walkForwardResult.cumulativeOosReturnPct >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                              {walkForwardResult.cumulativeOosReturnPct >= 0 ? "+" : ""}{walkForwardResult.cumulativeOosReturnPct}%
+                            </div>
+                          </div>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="border-b border-border text-muted-foreground">
+                              <tr>
+                                <th className="p-2">Fold</th>
+                                <th className="p-2">Best IS</th>
+                                <th className="p-2">OOS Return</th>
+                                <th className="p-2">OOS Sharpe</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/50">
+                              {walkForwardResult.folds.map((f) => (
+                                <tr key={f.fold}>
+                                  <td className="p-2 font-mono">#{f.fold}</td>
+                                  <td className="p-2 font-mono">{f.bestParamsLabel}</td>
+                                  <td className={`p-2 font-mono ${f.oosReturnPct >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                    {f.oosReturnPct >= 0 ? "+" : ""}{f.oosReturnPct}%
+                                  </td>
+                                  <td className="p-2 font-mono">{f.oosSharpe}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </>
             )}

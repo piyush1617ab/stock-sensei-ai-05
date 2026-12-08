@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { stocksApi, type SearchResult } from "@/services/stocks";
+import { stocksApi, searchLocalCatalog, resolveDirectTickerOptions, type SearchResult } from "@/services/stocks";
 
 interface Props {
   placeholder?: string;
@@ -19,23 +19,26 @@ export function SearchBar({ placeholder = "Search stocks (e.g. RELIANCE, AAPL, I
   const navigate = useNavigate();
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // Debounced search
+  // Instant local autocomplete + debounced live NSE/BSE/Global search
   useEffect(() => {
     if (!q || q.length < 1) {
       setResults([]);
       return;
     }
+    const instant = [...searchLocalCatalog(q), ...resolveDirectTickerOptions(q)].slice(0, 8);
+    setResults(instant);
+
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const { results } = await stocksApi.search(q);
-        setResults(results);
-      } catch (_) {
-        setResults([]);
+        const { results: merged } = await stocksApi.search(q);
+        setResults(merged);
+      } catch {
+        setResults(instant);
       } finally {
         setLoading(false);
       }
-    }, 300);
+    }, 250);
     return () => clearTimeout(t);
   }, [q]);
 
@@ -72,7 +75,11 @@ export function SearchBar({ placeholder = "Search stocks (e.g. RELIANCE, AAPL, I
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => Math.min(results.length - 1, i + 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => Math.max(0, i - 1)); }
-          else if (e.key === "Enter" && results[activeIdx]) { e.preventDefault(); handleSelect(results[activeIdx]); }
+          else if (e.key === "Enter") {
+            e.preventDefault();
+            const target = results[activeIdx] || results[0];
+            if (target) handleSelect(target);
+          }
           else if (e.key === "Escape") setOpen(false);
         }}
         placeholder={placeholder}
@@ -80,7 +87,7 @@ export function SearchBar({ placeholder = "Search stocks (e.g. RELIANCE, AAPL, I
       />
       {loading && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />}
       {open && (q.length > 0) && (
-        <div className="absolute z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover shadow-elegant">
+        <div className="absolute z-50 mt-2 max-h-96 w-full overflow-y-auto rounded-2xl border border-border bg-popover shadow-elegant">
           {results.length === 0 && !loading && (
             <div className="p-4 text-sm text-muted-foreground">No matches. Try a ticker like RELIANCE or AAPL.</div>
           )}

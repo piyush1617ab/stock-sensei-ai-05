@@ -8,7 +8,7 @@ import {
   detectTechnicalPatterns,
   DetectedPattern,
 } from "@/services/technicalAnalysis";
-import { POPULAR_INDIAN, GLOBAL_STOCKS } from "@/data/catalog";
+import { ALL_INDIAN } from "@/data/catalog";
 import {
   LineChart,
   Line,
@@ -97,12 +97,35 @@ export default function Technicals() {
     return { chartData: merged, patterns: patts, indicators: ind };
   }, [hist]);
 
-  // Screener items: fetch batch quotes for popular stocks
+  // Screener items: fetch batch quotes across NSE sectors
   const popularSymbols = useMemo(
-    () => POPULAR_INDIAN.map((s) => ({ symbol: s.symbol, exchange: "NSE" })),
+    () => ALL_INDIAN.slice(0, 24).map((s) => ({ symbol: s.symbol, exchange: "NSE" })),
     []
   );
   const { data: batchQuotes } = useStocks(popularSymbols);
+
+  const sectorHeatmap = useMemo(() => {
+    if (!batchQuotes?.quotes) return [];
+    const groups: Record<string, { changes: number[]; rsis: number[]; bullish: number; total: number }> = {};
+    for (const q of batchQuotes.quotes) {
+      const meta = ALL_INDIAN.find((p) => p.symbol === q.symbol);
+      const sec = meta?.sector || "Other";
+      if (!groups[sec]) groups[sec] = { changes: [], rsis: [], bullish: 0, total: 0 };
+      groups[sec].changes.push(q.changePercent || 0);
+      groups[sec].rsis.push(q.rsi || 50);
+      if (q.trend === "Bullish") groups[sec].bullish += 1;
+      groups[sec].total += 1;
+    }
+    return Object.entries(groups)
+      .map(([sector, g]) => ({
+        sector,
+        avgChange: +(g.changes.reduce((a, b) => a + b, 0) / g.total).toFixed(2),
+        avgRsi: Math.round(g.rsis.reduce((a, b) => a + b, 0) / g.total),
+        bullishPct: Math.round((g.bullish / g.total) * 100),
+        count: g.total,
+      }))
+      .sort((a, b) => b.avgChange - a.avgChange);
+  }, [batchQuotes]);
 
   const screenedStocks = useMemo(() => {
     if (!batchQuotes?.quotes) return [];
@@ -119,7 +142,7 @@ export default function Technicals() {
 
       // Sector filter
       if (screenerSectorFilter !== "all") {
-        const meta = POPULAR_INDIAN.find((p) => p.symbol === q.symbol);
+        const meta = ALL_INDIAN.find((p) => p.symbol === q.symbol);
         if (meta?.sector !== screenerSectorFilter) return false;
       }
 
@@ -602,6 +625,53 @@ export default function Technicals() {
                   </select>
                 </div>
               </div>
+
+              {/* NSE Sector Heatmap */}
+              {sectorHeatmap.length > 0 && (
+                <div className="mb-6">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                      NSE Sector Heatmap (Click a sector to filter)
+                    </span>
+                    {screenerSectorFilter !== "all" && (
+                      <button
+                        onClick={() => setScreenerSectorFilter("all")}
+                        className="text-xs text-primary hover:underline"
+                      >
+                        Reset sector ({screenerSectorFilter})
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                    {sectorHeatmap.map((h) => {
+                      const pos = h.avgChange >= 0;
+                      const active = screenerSectorFilter === h.sector;
+                      return (
+                        <button
+                          key={h.sector}
+                          onClick={() => setScreenerSectorFilter(active ? "all" : h.sector)}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            active
+                              ? "ring-2 ring-primary border-primary"
+                              : "border-border hover:border-primary/50"
+                          } ${pos ? "bg-emerald-500/10" : "bg-rose-500/10"}`}
+                        >
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span>{h.sector}</span>
+                            <span className={pos ? "text-emerald-400" : "text-rose-400"}>
+                              {pos ? "+" : ""}{h.avgChange}%
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground font-mono">
+                            <span>RSI {h.avgRsi}</span>
+                            <span>{h.bullishPct}% Bull ({h.count})</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Screener Results Table */}
               <div className="overflow-x-auto">
