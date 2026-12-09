@@ -5,6 +5,21 @@ const STOCKS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/stocks`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 async function callStocks(body: Record<string, unknown>) {
+  // Prefer local Vite Yahoo Finance proxy when available, fall back to Supabase Edge Function
+  try {
+    const localRes = await fetch("/api/stocks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (localRes.ok) {
+      const ct = localRes.headers.get("content-type") || "";
+      if (ct.includes("application/json")) return localRes.json();
+    }
+  } catch {
+    // Fall through to Supabase Edge Function
+  }
+
   const res = await fetch(STOCKS_URL, {
     method: "POST",
     headers: {
