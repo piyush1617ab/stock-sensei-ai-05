@@ -211,7 +211,7 @@ async function runWithGemini(
     parts: [{ text: m.content }],
   }));
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   for (let round = 0; round < 4; round++) {
     const resp = await fetch(endpoint, {
@@ -239,7 +239,7 @@ async function runWithGemini(
     const fnCalls = parts.filter((p) => p.functionCall);
     if (fnCalls.length === 0) {
       const text = parts.map((p) => p.text || "").join("\n").trim();
-      return { answer: text || "No response generated.", toolCalls: traces, provider: "gemini-2.5-flash" };
+      return { answer: text || "No response generated.", toolCalls: traces, provider: "gemini-3.5-flash-lite" };
     }
 
     contents.push({ role: "model", parts });
@@ -252,7 +252,7 @@ async function runWithGemini(
     contents.push({ role: "user", parts: responseParts });
   }
 
-  return { answer: "Reached maximum tool execution rounds.", toolCalls: traces, provider: "gemini-2.5-flash" };
+  return { answer: "Reached maximum tool execution rounds.", toolCalls: traces, provider: "gemini-3.5-flash-lite" };
 }
 
 async function runWithOpenAI(
