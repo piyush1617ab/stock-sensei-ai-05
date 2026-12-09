@@ -5,13 +5,24 @@ const STOCKS_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/stocks`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 async function callStocks(body: Record<string, unknown>) {
-  // Prefer local Vite Yahoo Finance proxy when available, fall back to Supabase Edge Function
+  // Prefer GET for single-resource queries so Vercel Edge CDN caches responses across users
   try {
-    const localRes = await fetch("/api/stocks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const action = String(body.action || "");
+    const useGet = action === "quote" || action === "history" || action === "search" || action === "news";
+    let localRes: Response;
+    if (useGet) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(body)) {
+        if (v !== undefined && v !== null) qs.set(k, String(v));
+      }
+      localRes = await fetch(`/api/stocks?${qs.toString()}`);
+    } else {
+      localRes = await fetch("/api/stocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
     if (localRes.ok) {
       const ct = localRes.headers.get("content-type") || "";
       if (ct.includes("application/json")) return localRes.json();

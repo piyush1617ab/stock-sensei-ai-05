@@ -15,6 +15,7 @@ import {
 import { optimizePortfolio } from "@/services/portfolioOptimizer";
 import { searchLocalCatalog, resolveDirectTickerOptions } from "@/services/stocks";
 import { computeFallbackTGTForecast } from "@/services/tgtInference";
+import { checkRateLimit } from "@/server/scaleUtils";
 
 function buildSyntheticBars(count: number, startPrice = 100): PricePoint[] {
   const bars: PricePoint[] = [];
@@ -196,5 +197,14 @@ describe("Parameter Sweep, Walk-Forward, NSE/BSE Search & TGT Inference", () => 
     expect(tgt.forecast_prices).toHaveLength(5);
     expect(tgt.confidence_pct).toBeGreaterThanOrEqual(52);
     expect(tgt.confidence_pct).toBeLessThanOrEqual(91);
+  });
+
+  it("enforces per-IP rate limits cleanly", () => {
+    const key = `test-ip-${Date.now()}`;
+    expect(checkRateLimit(key, 2, 10_000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 10_000).allowed).toBe(true);
+    const blocked = checkRateLimit(key, 2, 10_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1);
   });
 });

@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { fetchQuote, fetchHistory, fetchNews } from "./yahooStocksMiddleware";
 import { computeAllIndicators } from "../services/technicalAnalysis";
 import { runBacktest, type StrategyParams } from "../services/backtester";
+import { checkRateLimit, getClientIp } from "./scaleUtils";
 
 interface ToolTrace {
   name: string;
@@ -362,10 +363,23 @@ export function llmChatMiddleware() {
     }
 
     try {
+      const rl = checkRateLimit(`chat:${getClientIp(req)}`, 15, 60_000);
+      if (!rl.allowed) {
+        res.statusCode = 429;
+        res.setHeader("Retry-After", String(rl.retryAfterSec));
+        res.end(JSON.stringify({ error: `Rate limit exceeded. Retry in ${rl.retryAfterSec}s.` }));
+        return;
+      }
+
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const body = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}");
-      const messages = Array.isArray(body.messages) ? body.messages : [];
+      const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+      // Cap history window and message length for cost/token control
+      const messages = rawMessages.slice(-10).map((m: { role?: unknown; content?: unknown }) => ({
+        role: String(m.role || "user"),
+        content: String(m.content || "").slice(0, 2000),
+      }));
       const contextNote = body.researchContext ? JSON.stringify(body.researchContext, null, 2) : "None";
 
       const result = geminiKey

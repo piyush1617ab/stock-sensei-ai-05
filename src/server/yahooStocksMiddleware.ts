@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { redisGet, redisSet } from "./scaleUtils";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -9,7 +10,46 @@ const GLOBAL_TICKERS = new Set([
 ]);
 
 const memCache = new Map<string, { ts: number; data: unknown }>();
+const inflight = new Map<string, Promise<unknown>>();
 const CACHE_TTL_MS = 3 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 500;
+
+async function withSharedCache<T>(key: string, ttlSec: number, loader: () => Promise<T>): Promise<T> {
+  const local = memCache.get(key);
+  if (local && Date.now() - local.ts < ttlSec * 1000) {
+    return local.data as T;
+  }
+
+  const shared = await redisGet<T>(key);
+  if (shared) {
+    memCache.set(key, { ts: Date.now(), data: shared });
+    return shared;
+  }
+
+  const existing = inflight.get(key);
+  if (existing) return existing as Promise<T>;
+
+  const p = (async () => {
+    try {
+      const fresh = await loader();
+      if (memCache.size >= MAX_CACHE_ENTRIES) {
+        const firstKey = memCache.keys().next().value;
+        if (firstKey) memCache.delete(firstKey);
+      }
+      memCache.set(key, { ts: Date.now(), data: fresh });
+      void redisSet(key, fresh, ttlSec);
+      return fresh;
+    } catch (err) {
+      if (local) return { ...(local.data as Record<string, unknown>), stale: true } as T;
+      throw err;
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+
+  inflight.set(key, p);
+  return p;
+}
 
 function buildTicker(symbol: string, exchange = "NSE"): string {
   const sym = symbol.toUpperCase().trim();
@@ -305,18 +345,37 @@ export function yahooStocksMiddleware() {
     }
 
     try {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(chunk as Buffer);
-      const body = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}");
-      const { action, symbol, exchange = "NSE", period = "1y", query, symbols } = body;
+      let body: Record<string, unknown> = {};
+      if (req.method === "GET") {
+        const urlObj = new URL(req.url, "http://localhost");
+        for (const [k, v] of urlObj.searchParams.entries()) {
+          body[k] = v;
+        }
+        res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+      } else {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk as Buffer);
+        body = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}");
+      }
+
+      const action = String(body.action || "");
+      const symbol = String(body.symbol || "");
+      const exchange = String(body.exchange || "NSE");
+      const period = String(body.period || "1y");
+      const query = String(body.query || "");
+      const symbols = body.symbols;
 
       let result: unknown;
       if (action === "quote") {
-        result = await fetchQuote(symbol, exchange);
+        result = await withSharedCache(`quote:${buildTicker(symbol, exchange)}`, 60, () =>
+          fetchQuote(symbol, exchange)
+        );
       } else if (action === "quotes" && Array.isArray(symbols)) {
         const settled = await Promise.allSettled(
-          symbols.map((s: { symbol: string; exchange?: string }) =>
-            fetchQuote(s.symbol, s.exchange || "NSE")
+          symbols.slice(0, 30).map((s: { symbol: string; exchange?: string }) =>
+            withSharedCache(`quote:${buildTicker(s.symbol, s.exchange || "NSE")}`, 60, () =>
+              fetchQuote(s.symbol, s.exchange || "NSE")
+            )
           )
         );
         result = {
@@ -325,11 +384,17 @@ export function yahooStocksMiddleware() {
             .map((r) => r.value),
         };
       } else if (action === "history") {
-        result = await fetchHistory(symbol, exchange, period);
+        result = await withSharedCache(`hist:${buildTicker(symbol, exchange)}:${period}`, 180, () =>
+          fetchHistory(symbol, exchange, period)
+        );
       } else if (action === "search") {
-        result = await searchStocks(query);
+        result = await withSharedCache(`search:${query.trim().toLowerCase()}`, 300, () =>
+          searchStocks(query)
+        );
       } else if (action === "news") {
-        result = await fetchNews(symbol, exchange);
+        result = await withSharedCache(`news:${buildTicker(symbol, exchange)}`, 180, () =>
+          fetchNews(symbol, exchange)
+        );
       } else {
         res.statusCode = 400;
         res.end(JSON.stringify({ error: "Unknown action" }));
