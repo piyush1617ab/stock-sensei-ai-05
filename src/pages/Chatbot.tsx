@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Navbar } from "@/components/Navbar";
 import { type ChatMessage } from "@/services/chat";
-import { executeCopilotTurn } from "@/services/aiTools";
+import type { ExecutedToolCall } from "@/services/aiTools";
 import { useCopilot } from "@/contexts/CopilotContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { Link, useSearchParams } from "react-router-dom";
@@ -96,12 +96,36 @@ export default function Chatbot() {
     setMessages((p) => [...p, { role: "assistant", content: "" }]);
 
     try {
-      const result = await executeCopilotTurn(trimmed, researchContext, shareContext);
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: newMsgs,
+          researchContext: shareContext ? researchContext : null,
+        }),
+        signal: abortRef.current.signal,
+      });
+      const data = (await resp.json()) as {
+        answer?: string;
+        toolCalls?: ExecutedToolCall[];
+        error?: string;
+      };
+      if (!resp.ok || data.error) {
+        setMessages((p) => {
+          const next = [...p];
+          next[next.length - 1] = {
+            role: "assistant",
+            content: `**AI Provider Error:** ${data.error || `HTTP ${resp.status}`}`,
+          };
+          return next;
+        });
+        return;
+      }
       const toolHeader =
-        result.toolCalls.length > 0
-          ? result.toolCalls.map((t) => `\`${t.name}\``).join(" · ") + "\n\n"
+        data.toolCalls && data.toolCalls.length > 0
+          ? data.toolCalls.map((t) => `\`${t.name}\``).join(" · ") + "\n\n"
           : "";
-      const finalContent = toolHeader + result.answer;
+      const finalContent = toolHeader + (data.answer || "");
       setMessages((p) => {
         const next = [...p];
         next[next.length - 1] = { role: "assistant", content: finalContent };
@@ -110,12 +134,12 @@ export default function Chatbot() {
       if (user && convId) {
         persistMessage({ userId: user.id, conversationId: convId, role: "assistant", content: finalContent }).catch(() => {});
       }
-    } catch {
+    } catch (err) {
       setMessages((p) => {
         const next = [...p];
         next[next.length - 1] = {
           role: "assistant",
-          content: "Unable to complete request. Please verify your connection and retry.",
+          content: `**Connection Error:** ${err instanceof Error ? err.message : "Unable to reach /api/chat"}`,
         };
         return next;
       });

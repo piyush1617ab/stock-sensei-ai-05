@@ -101,7 +101,7 @@ function relativeTime(unixSec: number): string {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-async function fetchQuote(symbol: string, exchange: string) {
+export async function fetchQuote(symbol: string, exchange: string) {
   const ticker = buildTicker(symbol, exchange);
   const cacheKey = `quote:${ticker}`;
   const cached = memCache.get(cacheKey);
@@ -186,7 +186,7 @@ async function fetchQuote(symbol: string, exchange: string) {
   return data;
 }
 
-async function fetchHistory(symbol: string, exchange: string, period: string) {
+export async function fetchHistory(symbol: string, exchange: string, period: string) {
   const ticker = buildTicker(symbol, exchange);
   const rangeMap: Record<string, { range: string; interval: string }> = {
     "1w": { range: "5d", interval: "1d" },
@@ -274,7 +274,7 @@ async function searchStocks(query: string) {
   return { results: mapped.slice(0, 15) };
 }
 
-async function fetchNews(symbol: string, exchange: string) {
+export async function fetchNews(symbol: string, exchange: string) {
   const ticker = buildTicker(symbol, exchange);
   const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(ticker)}&quotesCount=0&newsCount=10`;
   const json = await yfetch(url);

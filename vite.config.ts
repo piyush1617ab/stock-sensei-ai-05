@@ -3,12 +3,14 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { yahooStocksMiddleware } from "./src/server/yahooStocksMiddleware";
+import { llmChatMiddleware } from "./src/server/llmChatMiddleware";
 
 function localStocksApiPlugin(): Plugin {
   return {
     name: "local-stocks-api",
     configureServer(server) {
       server.middlewares.use(yahooStocksMiddleware());
+      server.middlewares.use(llmChatMiddleware());
     },
   };
 }

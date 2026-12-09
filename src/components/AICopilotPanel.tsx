@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useCopilot } from "@/contexts/CopilotContext";
-import { executeCopilotTurn, type ExecutedToolCall } from "@/services/aiTools";
+import type { ExecutedToolCall } from "@/services/aiTools";
 
 interface CopilotMsg {
   id: string;
@@ -44,18 +44,51 @@ export function AICopilotPanel() {
     const clean = text.trim();
     if (!clean || loading) return;
     const userMsg: CopilotMsg = { id: `u-${Date.now()}`, role: "user", content: clean };
-    setMessages((prev) => [...prev, userMsg]);
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
     setInput("");
     setLoading(true);
     try {
-      const res = await executeCopilotTurn(clean, researchContext, shareContext);
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          researchContext: shareContext ? researchContext : null,
+        }),
+      });
+      const data = (await resp.json()) as {
+        answer?: string;
+        toolCalls?: ExecutedToolCall[];
+        error?: string;
+      };
+      if (!resp.ok || data.error) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            content: `**AI Provider Error:** ${data.error || `HTTP ${resp.status}`}`,
+          },
+        ]);
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          content: res.answer,
-          toolCalls: res.toolCalls,
+          content: data.answer || "",
+          toolCalls: data.toolCalls,
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: `**Connection Error:** ${err instanceof Error ? err.message : "Unable to reach /api/chat"}`,
         },
       ]);
     } finally {
