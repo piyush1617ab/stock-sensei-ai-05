@@ -10,8 +10,9 @@ import { PriceAlertButton } from "@/components/PriceAlertButton";
 import { GlossaryTooltip } from "@/components/GlossaryTooltip";
 import { useStock, useStockHistory, useStockNews } from "@/hooks/useStock";
 import { formatCurrency, formatLargeNumber, formatVolume } from "@/services/stocks";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { StockAnalysisPanel } from "@/components/StockAnalysisPanel";
+import { useCopilot } from "@/contexts/CopilotContext";
 
 const PERIODS = [
   { key: "5d", label: "1W" },
@@ -31,6 +32,18 @@ export default function StockDetail() {
   const { data: q, isLoading: qLoading, error } = useStock(symbol, exchange);
   const { data: hist } = useStockHistory(symbol, exchange, period);
   const { data: news } = useStockNews(symbol, exchange);
+  const { setResearchContext } = useCopilot();
+
+  useEffect(() => {
+    if (symbol) {
+      setResearchContext({
+        module: "Stock Research",
+        symbol: symbol.toUpperCase(),
+        exchange,
+        timeframe: period,
+      });
+    }
+  }, [symbol, exchange, period, setResearchContext]);
 
   if (error) {
     return (

@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { useCopilot } from "@/contexts/CopilotContext";
 import { useStock, useStockHistory } from "@/hooks/useStock";
 import {
   runBacktest,
@@ -47,6 +48,7 @@ export default function QuantLab() {
   const [selectedTicker, setSelectedTicker] = useState<string>("RELIANCE");
   const [tickerInput, setTickerInput] = useState<string>("");
   const [showPythonCode, setShowPythonCode] = useState<boolean>(false);
+  const { setResearchContext, askCopilot } = useCopilot();
   const [copied, setCopied] = useState<boolean>(false);
 
   // Strategy Params state
@@ -142,6 +144,37 @@ export default function QuantLab() {
       return null;
     }
   }, [hist, strategyType, fastPeriod, slowPeriod, rsiOversold, rsiOverbought, stopLossPct, takeProfitPct, initialCapital]);
+
+  useEffect(() => {
+    setResearchContext({
+      module: "Quant Lab",
+      symbol: selectedTicker,
+      exchange: "NSE",
+      timeframe: "5y",
+      strategy: {
+        type: strategyType,
+        fastPeriod,
+        slowPeriod,
+        stopLossPct,
+        takeProfitPct,
+        cagrPct: backtestResult?.cagrPct,
+        sharpeRatio: backtestResult?.sharpeRatio,
+        maxDrawdownPct: backtestResult?.maxDrawdownPct,
+        totalTrades: backtestResult?.totalTrades,
+        benchmarkReturnPct: backtestResult?.benchmarkReturnPct,
+        totalReturnPct: backtestResult?.totalReturnPct,
+      },
+    });
+  }, [
+    selectedTicker,
+    strategyType,
+    fastPeriod,
+    slowPeriod,
+    stopLossPct,
+    takeProfitPct,
+    backtestResult,
+    setResearchContext,
+  ]);
 
   const handleTickerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -449,6 +482,31 @@ print(f"Annualized Sharpe Ratio: {sharpe:.2f}")
               </div>
             ) : (
               <>
+                {/* Sample-size warning & AI Diagnostic Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-2.5 text-xs">
+                  <div className="text-muted-foreground">
+                    {backtestResult.totalTrades < 10 ? (
+                      <span className="text-amber-500 font-medium">
+                        Low sample warning: Only {backtestResult.totalTrades} closed trades — metrics are not statistically reliable.
+                      </span>
+                    ) : (
+                      <span>
+                        Evaluated <strong className="text-foreground font-mono">{backtestResult.totalTrades}</strong> closed trades on <strong className="text-foreground font-mono">{selectedTicker}</strong> (5Y).
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    onClick={() =>
+                      askCopilot(
+                        `Why did my ${strategyType} (${fastPeriod}/${slowPeriod}) strategy on ${selectedTicker} perform ${backtestResult.totalReturnPct}% vs benchmark ${backtestResult.benchmarkReturnPct}%?`
+                      )
+                    }
+                    className="rounded border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent"
+                  >
+                    Diagnose with Barter AI
+                  </button>
+                </div>
+
                 {/* Key Performance Metrics Bar */}
                 <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
                   <div className="rounded-xl border border-border bg-card p-4">

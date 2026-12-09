@@ -1,332 +1,412 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Sparkles,
-  ArrowRight,
-  BookOpen,
-  Bot,
-  TrendingUp,
-  BarChart2,
-  LineChart,
-  FlaskConical,
-  BrainCircuit,
-  Radio,
-  Zap,
-  CheckCircle2,
-  Layers,
-  ArrowUpRight,
-  Clock,
-} from "lucide-react";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
-import { SearchBar } from "@/components/SearchBar";
-import { StockCard } from "@/components/StockCard";
-import { Skeleton } from "@/components/Skeleton";
-import { useStocks } from "@/hooks/useStock";
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
+import { ArrowUpRight, Bot, RefreshCw } from "lucide-react";
+import { useStocks, useStockHistory } from "@/hooks/useStock";
 import { useWatchlist } from "@/hooks/useWatchlist";
 import { useAuth } from "@/contexts/AuthContext";
-import { POPULAR_INDIAN, GLOBAL_STOCKS, TICKER_ITEMS } from "@/data/catalog";
-import { BLOOMBERG_STYLE_NEWS_FEED } from "@/services/aiNews";
+import { useCopilot } from "@/contexts/CopilotContext";
+import { POPULAR_INDIAN, ALL_INDIAN } from "@/data/catalog";
+import { stocksApi, formatVolume, type NewsItem } from "@/services/stocks";
+import { getIndianMarketSession } from "@/config/brand";
+import { Skeleton } from "@/components/Skeleton";
 
-function MarketTicker() {
-  const { data } = useStocks(TICKER_ITEMS.map((t) => ({ symbol: t.symbol, exchange: "NSE" })));
-  const items = data?.quotes || [];
-  if (items.length === 0) {
-    return <div className="h-12 border-y border-border bg-card/50"><Skeleton className="h-full" /></div>;
-  }
-  const doubled = [...items, ...items];
-  return (
-    <div className="border-y border-border bg-card/50 py-3 marquee">
-      <div className="marquee-track">
-        {doubled.map((q, i) => {
-          const positive = q.changePercent >= 0;
-          const meta = TICKER_ITEMS.find((t) => t.symbol === q.ticker || t.symbol === q.symbol);
-          return (
-            <div key={i} className="flex items-center gap-2 text-sm">
-              <span className="font-semibold">{meta?.display || q.symbol}</span>
-              <span className="tabular-nums font-mono">{q.price.toFixed(2)}</span>
-              <span className={`tabular-nums font-mono text-xs font-semibold ${positive ? "text-emerald-400" : "text-rose-400"}`}>
-                {positive ? "+" : ""}{q.changePercent.toFixed(2)}%
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function StockGrid({ symbols, exchange = "NSE" }: { symbols: { symbol: string; exchange?: string }[]; exchange?: string }) {
-  const { data, isLoading } = useStocks(symbols.map((s) => ({ symbol: s.symbol, exchange: s.exchange || exchange })));
-  if (isLoading) {
-    return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {symbols.map((s) => <Skeleton key={s.symbol} height={140} />)}
-      </div>
-    );
-  }
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {(data?.quotes || []).map((q) => <StockCard key={q.symbol} quote={q} />)}
-    </div>
-  );
-}
-
-function WatchlistSection() {
-  const { user } = useAuth();
-  const { items } = useWatchlist();
-  if (!user || items.length === 0) return null;
-  return (
-    <section className="mx-auto max-w-7xl px-4 lg:px-6 mt-16">
-      <h2 className="text-2xl font-extrabold tracking-tight mb-5">Your Watchlist</h2>
-      <StockGrid symbols={items.map((i) => ({ symbol: i.symbol, exchange: i.exchange }))} />
-    </section>
-  );
-}
+const INDEX_SYMBOLS = [
+  { symbol: "^NSEI", label: "NIFTY 50", exchange: "NSE" },
+  { symbol: "^NSEBANK", label: "BANK NIFTY", exchange: "NSE" },
+  { symbol: "^GSPC", label: "S&P 500", exchange: "NASDAQ" },
+  { symbol: "^IXIC", label: "NASDAQ", exchange: "NASDAQ" },
+];
 
 export default function Index() {
-  const featuredNews = BLOOMBERG_STYLE_NEWS_FEED.slice(0, 3);
+  const [chartPeriod, setChartPeriod] = useState<"1mo" | "3mo" | "6mo" | "1y">("3mo");
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [newsLoading, setNewsLoading] = useState(true);
+
+  const { user } = useAuth();
+  const { items: watchlistItems } = useWatchlist();
+  const { setResearchContext, askCopilot } = useCopilot();
+
+  const session = getIndianMarketSession();
+
+  useEffect(() => {
+    setResearchContext({ module: "Market Overview", symbol: "^NSEI", exchange: "NSE", timeframe: chartPeriod });
+  }, [chartPeriod, setResearchContext]);
+
+  const { data: indicesData, isLoading: indicesLoading, refetch: refetchIndices } = useStocks(
+    INDEX_SYMBOLS.map((i) => ({ symbol: i.symbol, exchange: i.exchange }))
+  );
+
+  const { data: niftyHist, isLoading: histLoading } = useStockHistory("^NSEI", "NSE", chartPeriod);
+
+  const tableSymbols = useMemo(() => {
+    if (user && watchlistItems.length > 0) {
+      return watchlistItems.slice(0, 8).map((w) => ({ symbol: w.symbol, exchange: w.exchange || "NSE" }));
+    }
+    return POPULAR_INDIAN.slice(0, 8).map((s) => ({ symbol: s.symbol, exchange: s.exchange }));
+  }, [user, watchlistItems]);
+
+  const { data: tableQuotes, isLoading: tableLoading } = useStocks(tableSymbols);
+
+  const { data: sectorData } = useStocks(
+    ALL_INDIAN.slice(0, 16).map((s) => ({ symbol: s.symbol, exchange: "NSE" }))
+  );
+
+  useEffect(() => {
+    let active = true;
+    setNewsLoading(true);
+    stocksApi
+      .news("RELIANCE", "NSE")
+      .then((res) => {
+        if (active) setNews(res.items || []);
+      })
+      .catch(() => {
+        if (active) setNews([]);
+      })
+      .finally(() => {
+        if (active) setNewsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const sectorPerf = useMemo(() => {
+    const quotes = sectorData?.quotes || [];
+    const map: Record<string, { sum: number; count: number }> = {};
+    for (const q of quotes) {
+      const meta = ALL_INDIAN.find((s) => s.symbol === q.symbol);
+      const sec = meta?.sector || "Other";
+      if (!map[sec]) map[sec] = { sum: 0, count: 0 };
+      map[sec].sum += q.changePercent || 0;
+      map[sec].count += 1;
+    }
+    return Object.entries(map)
+      .map(([sector, v]) => ({ sector, avgChange: +(v.sum / v.count).toFixed(2) }))
+      .sort((a, b) => b.avgChange - a.avgChange);
+  }, [sectorData]);
+
+  const indexQuotes = indicesData?.quotes || [];
+  const isStale = indexQuotes.some((q) => q.stale) || niftyHist?.stale;
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <Navbar />
-
-      {/* Hero Section */}
-      <section className="relative overflow-hidden gradient-hero">
-        <div className="mx-auto max-w-5xl px-4 lg:px-6 pt-20 pb-16 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1 text-xs font-medium text-foreground animate-fade-in">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            Trade Sense Terminal · Institutional Equities & Systematic Quant Lab
-          </div>
-
-          <h1 className="mt-6 text-4xl sm:text-6xl font-extrabold tracking-tight animate-slide-up">
-            Master Every Trade. <br className="hidden sm:block" />
-            <span className="gradient-text">From Beginner to Quant.</span>
-          </h1>
-
-          <p className="mx-auto mt-5 max-w-2xl text-base sm:text-lg text-muted-foreground animate-slide-up leading-relaxed">
-            AI-driven stock intelligence, Bloomberg-style news synthesis,
-            deep fundamental valuation, multi-factor technical screeners, and systematic backtesting — unified in one terminal.
+    <div className="mx-auto max-w-[1440px] space-y-5">
+      {/* Top Status Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight">Market Overview</h1>
+          <p className="text-xs text-muted-foreground">
+            {session.label} · {session.detail}
           </p>
+        </div>
 
-          <div className="mx-auto mt-8 max-w-2xl animate-slide-up">
-            <SearchBar placeholder="Search any stock worldwide (e.g. RELIANCE, TCS, AAPL, NVDA)..." />
+        <div className="flex items-center gap-2 text-xs">
+          <span className="rounded border border-border bg-card px-2 py-1 font-mono text-[11px] text-muted-foreground">
+            Source: Yahoo Finance ({isStale ? "Cached" : "Delayed/Live"})
+          </span>
+          <button
+            onClick={() => void refetchIndices()}
+            className="inline-flex items-center gap-1 rounded border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
+            title="Refresh market quotes"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* Benchmark Indices Grid */}
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {indicesLoading
+          ? INDEX_SYMBOLS.map((idx) => <Skeleton key={idx.symbol} height={82} />)
+          : INDEX_SYMBOLS.map((meta) => {
+              const q = indexQuotes.find(
+                (item) => item.symbol === meta.symbol || item.ticker === meta.symbol
+              );
+              const pos = (q?.changePercent ?? 0) >= 0;
+              return (
+                <div
+                  key={meta.symbol}
+                  className="rounded-md border border-border bg-card px-4 py-3"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span className="font-medium tracking-wide">{meta.label}</span>
+                    <span className="font-mono">{meta.exchange}</span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                    <span className="font-mono text-lg font-semibold tabular-nums">
+                      {q ? q.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+                    </span>
+                    {q && (
+                      <span
+                        className={`font-mono text-xs font-medium tabular-nums ${
+                          pos ? "text-gain" : "text-loss"
+                        }`}
+                      >
+                        {pos ? "+" : ""}
+                        {q.changePercent.toFixed(2)}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+      </section>
+
+      {/* Main Chart + Sector Performance */}
+      <section className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2 rounded-md border border-border bg-card p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">NIFTY 50 Performance</h2>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                ^NSEI · {niftyHist?.points?.length || 0} bars ({chartPeriod.toUpperCase()})
+              </p>
+            </div>
+            <div className="flex items-center gap-1 rounded border border-border bg-background p-0.5">
+              {(["1mo", "3mo", "6mo", "1y"] as const).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setChartPeriod(p)}
+                  className={`rounded px-2 py-0.5 font-mono text-[11px] transition ${
+                    chartPeriod === p
+                      ? "bg-accent font-semibold text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {p.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/technicals"
-              className="gradient-primary text-white rounded-xl px-5 py-2.5 font-semibold shadow-md hover:opacity-90 transition inline-flex items-center gap-2 text-sm"
-            >
-              <LineChart size={16} /> Open V2 Technical Workbench
-            </Link>
+          <div className="h-60 w-full">
+            {histLoading || !niftyHist?.points?.length ? (
+              <Skeleton height={240} />
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={niftyHist.points} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="niftyFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="hsl(152 69% 44%)" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="hsl(152 69% 44%)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={28}
+                  />
+                  <YAxis
+                    domain={["auto", "auto"]}
+                    tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={58}
+                    tickFormatter={(v: number) => v.toLocaleString("en-IN")}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--popover))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: "6px",
+                      fontSize: "11px",
+                    }}
+                    formatter={(v: number) => [v.toLocaleString("en-IN", { maximumFractionDigits: 2 }), "Close"]}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="close"
+                    stroke="hsl(152 69% 44%)"
+                    strokeWidth={1.75}
+                    fill="url(#niftyFill)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        {/* Sector Performance + Quick Workbench */}
+        <div className="rounded-md border border-border bg-card p-4 flex flex-col justify-between gap-4">
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold">NSE Sector Breadth</h2>
+              <Link to="/technicals" className="text-[11px] text-primary hover:underline">
+                Heatmap
+              </Link>
+            </div>
+            <div className="space-y-2">
+              {sectorPerf.length === 0 ? (
+                <Skeleton height={160} />
+              ) : (
+                sectorPerf.map((s) => {
+                  const pos = s.avgChange >= 0;
+                  return (
+                    <div
+                      key={s.sector}
+                      className="flex items-center justify-between border-b border-border/60 pb-1.5 text-xs last:border-0"
+                    >
+                      <span className="text-foreground">{s.sector}</span>
+                      <span className={`font-mono tabular-nums font-medium ${pos ? "text-gain" : "text-loss"}`}>
+                        {pos ? "+" : ""}
+                        {s.avgChange.toFixed(2)}%
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-3 flex flex-wrap gap-2">
             <Link
               to="/quant"
-              className="border border-border bg-card text-foreground rounded-xl px-5 py-2.5 font-semibold hover:bg-accent transition inline-flex items-center gap-2 text-sm"
+              className="flex-1 rounded border border-border bg-background px-2.5 py-1.5 text-center text-xs font-medium hover:bg-accent"
             >
-              <FlaskConical size={16} /> V3 Quant Backtesting
+              Quant Lab
             </Link>
             <Link
-              to="/news"
-              className="border border-border bg-card text-foreground rounded-xl px-5 py-2.5 font-semibold hover:bg-accent transition inline-flex items-center gap-2 text-sm"
+              to="/advanced"
+              className="flex-1 rounded border border-border bg-background px-2.5 py-1.5 text-center text-xs font-medium hover:bg-accent"
             >
-              <Radio size={16} /> AI News Wire
+              Portfolio Opt
+            </Link>
+            <button
+              onClick={() => askCopilot("Summarize current NIFTY 50 trend and top sector movers.")}
+              className="inline-flex items-center justify-center gap-1 rounded border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent"
+            >
+              <Bot className="h-3.5 w-3.5 text-primary" />
+              Ask AI
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Watchlist / Core Equities Table + Live News */}
+      <section className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2 rounded-md border border-border bg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <h2 className="text-sm font-semibold">
+              {user && watchlistItems.length > 0 ? "Your Watchlist" : "Core NSE Equities"}
+            </h2>
+            <Link to="/watchlist" className="text-[11px] text-primary hover:underline">
+              Manage
             </Link>
           </div>
+
+          {tableLoading ? (
+            <div className="p-4">
+              <Skeleton height={220} />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-muted/40 text-[11px] text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Ticker</th>
+                    <th className="px-3 py-2 font-medium text-right">Price</th>
+                    <th className="px-3 py-2 font-medium text-right">1D Change</th>
+                    <th className="px-3 py-2 font-medium text-right">RSI (14)</th>
+                    <th className="px-3 py-2 font-medium text-right">Volume</th>
+                    <th className="px-4 py-2 font-medium text-right">Signal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {(tableQuotes?.quotes || []).map((q) => {
+                    const pos = q.changePercent >= 0;
+                    const cur = q.currency === "INR" ? "₹" : "$";
+                    return (
+                      <tr key={q.ticker} className="hover:bg-accent/40 transition">
+                        <td className="px-4 py-2.5">
+                          <Link
+                            to={`/stock/${q.symbol}?ex=${q.exchange}`}
+                            className="font-mono font-semibold text-foreground hover:text-primary"
+                          >
+                            {q.symbol}
+                          </Link>
+                          <div className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                            {q.name}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums font-medium">
+                          {cur}
+                          {q.price.toFixed(2)}
+                        </td>
+                        <td
+                          className={`px-3 py-2.5 text-right font-mono tabular-nums font-medium ${
+                            pos ? "text-gain" : "text-loss"
+                          }`}
+                        >
+                          {pos ? "+" : ""}
+                          {q.changePercent.toFixed(2)}%
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                          {q.rsi}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">
+                          {formatVolume(q.volume)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <span className="rounded border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {q.trend}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      </section>
 
-      <MarketTicker />
-
-      {/* 4-Tier Stock Analysis Architecture Showcase */}
-      <section className="mx-auto max-w-7xl px-4 lg:px-6 mt-16">
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="text-xs font-bold uppercase tracking-wider text-primary">
-            Progressive 4-Tier Architecture
-          </span>
-          <h2 className="text-3xl font-extrabold tracking-tight mt-1">
-            Engineered for Beginners & Advanced Quants
-          </h2>
-          <p className="text-sm text-muted-foreground mt-2">
-            Seamlessly navigate from fundamental company research to automated pattern detection,
-            systematic strategy backtesting, and machine-learning portfolio optimization.
-          </p>
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {/* V1 Card */}
-          <Link
-            to="/stock/RELIANCE"
-            className="group rounded-2xl border border-border bg-card p-6 shadow-card hover:border-primary/50 transition flex flex-col justify-between"
-          >
-            <div>
-              <div className="h-10 w-10 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center font-bold mb-4 group-hover:scale-110 transition">
-                <BarChart2 className="h-5 w-5" />
-              </div>
-              <div className="text-xs font-mono font-bold text-sky-400">TIER 1</div>
-              <h3 className="font-bold text-lg text-foreground mt-1">V1 Stock Research</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Company fundamentals, valuation ratios (P/E, P/B, EV/EBITDA), solvency scores, and interactive price history.
-              </p>
-            </div>
-            <div className="mt-5 pt-3 border-t border-border flex items-center justify-between text-xs font-semibold text-sky-400">
-              Explore Research <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition" />
-            </div>
-          </Link>
-
-          {/* V2 Card */}
-          <Link
-            to="/technicals"
-            className="group rounded-2xl border border-border bg-card p-6 shadow-card hover:border-emerald-500/50 transition flex flex-col justify-between"
-          >
-            <div>
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold mb-4 group-hover:scale-110 transition">
-                <LineChart className="h-5 w-5" />
-              </div>
-              <div className="text-xs font-mono font-bold text-emerald-400">TIER 2</div>
-              <h3 className="font-bold text-lg text-foreground mt-1">V2 Technical Analysis</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Multi-indicator workbench (EMA 9/21/50/200, RSI, MACD, Bollinger), automated pattern detection, and multi-factor screener.
-              </p>
-            </div>
-            <div className="mt-5 pt-3 border-t border-border flex items-center justify-between text-xs font-semibold text-emerald-400">
-              Launch Screener <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition" />
-            </div>
-          </Link>
-
-          {/* V3 Card */}
-          <Link
-            to="/quant"
-            className="group rounded-2xl border border-border bg-card p-6 shadow-card hover:border-purple-500/50 transition flex flex-col justify-between"
-          >
-            <div>
-              <div className="h-10 w-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold mb-4 group-hover:scale-110 transition">
-                <FlaskConical className="h-5 w-5" />
-              </div>
-              <div className="text-xs font-mono font-bold text-purple-400">TIER 3</div>
-              <h3 className="font-bold text-lg text-foreground mt-1">V3 Quant Lab</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Visual algorithmic strategy builder, event-driven backtesting engine, and quantitative risk evaluation (Sharpe, MDD, CAGR).
-              </p>
-            </div>
-            <div className="mt-5 pt-3 border-t border-border flex items-center justify-between text-xs font-semibold text-purple-400">
-              Build Strategy <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition" />
-            </div>
-          </Link>
-
-          {/* V4 Card */}
-          <Link
-            to="/advanced"
-            className="group rounded-2xl border border-border bg-card p-6 shadow-card hover:border-indigo-500/50 transition flex flex-col justify-between"
-          >
-            <div>
-              <div className="h-10 w-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold mb-4 group-hover:scale-110 transition">
-                <BrainCircuit className="h-5 w-5" />
-              </div>
-              <div className="text-xs font-mono font-bold text-indigo-400">TIER 4</div>
-              <h3 className="font-bold text-lg text-foreground mt-1">V4 ML & Portfolio</h3>
-              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                Markowitz Efficient Frontier portfolio optimizer, custom Python quant runner, and Universal TGT Deep Learning Engine.
-              </p>
-            </div>
-            <div className="mt-5 pt-3 border-t border-border flex items-center justify-between text-xs font-semibold text-indigo-400">
-              Optimize Portfolio <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition" />
-            </div>
-          </Link>
-        </div>
-      </section>
-
-      {/* Bloomberg-Style Breaking News Feed Spotlight */}
-      <section className="mx-auto max-w-7xl px-4 lg:px-6 mt-16">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 uppercase tracking-wider mb-1">
-              <Radio className="h-3.5 w-3.5 animate-pulse" />
-              Bloomberg-Style Market Intelligence Wire
-            </div>
-            <h2 className="text-2xl font-extrabold tracking-tight">
-              AI-Summarized Breaking News
-            </h2>
+        {/* Live Financial News */}
+        <div className="rounded-md border border-border bg-card p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Market News Wire</h2>
+            <Link to="/news" className="text-[11px] text-primary hover:underline">
+              All news
+            </Link>
           </div>
-          <Link
-            to="/news"
-            className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
-          >
-            Open Full News Terminal <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-3">
-          {featuredNews.map((news) => {
-            const isBull = news.sentiment === "Bullish";
-            const isBear = news.sentiment === "Bearish";
-            return (
-              <div
-                key={news.id}
-                className="rounded-2xl border border-border bg-card p-5 shadow-card flex flex-col justify-between gap-4 hover:border-primary/40 transition"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-                      {news.ticker}
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        isBull
-                          ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                          : isBear
-                          ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                          : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                      }`}
-                    >
-                      {news.confidence}% {news.sentiment}
-                    </span>
+          {newsLoading ? (
+            <Skeleton height={220} />
+          ) : news.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-6">No recent headlines available.</p>
+          ) : (
+            <div className="space-y-3">
+              {news.slice(0, 5).map((item, i) => (
+                <a
+                  key={i}
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block border-b border-border/60 pb-2.5 last:border-0 hover:text-primary transition"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs font-medium leading-snug line-clamp-2">{item.title}</p>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground mt-0.5" />
                   </div>
-                  <h3 className="font-bold text-sm text-foreground line-clamp-2 mt-1">
-                    {news.title}
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                    {news.aiSummary[0]}
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
-                  <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <Clock className="h-3 w-3" /> {news.time}
-                  </span>
-                  <Link
-                    to="/news"
-                    className="text-primary font-semibold hover:underline"
-                  >
-                    Read AI Takeaway →
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
+                  <div className="mt-1 font-mono text-[10px] text-muted-foreground">
+                    {item.source} · {item.time}
+                  </div>
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       </section>
-
-      <WatchlistSection />
-
-      {/* Popular Indian Stocks */}
-      <section className="mx-auto max-w-7xl px-4 lg:px-6 mt-16">
-        <div className="flex items-end justify-between mb-5">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight">Popular Indian Equities</h2>
-            <p className="text-sm text-muted-foreground mt-1">Real-time quotes & technical signals from NSE</p>
-          </div>
-          <TrendingUp className="h-5 w-5 text-primary" />
-        </div>
-        <StockGrid symbols={POPULAR_INDIAN.map((s) => ({ symbol: s.symbol, exchange: s.exchange }))} />
-      </section>
-
-      {/* Global Stocks */}
-      <section className="mx-auto max-w-7xl px-4 lg:px-6 mt-16 mb-12">
-        <h2 className="text-2xl font-extrabold tracking-tight mb-5">Global Tech & Mega-Caps</h2>
-        <StockGrid symbols={GLOBAL_STOCKS.map((s) => ({ symbol: s.symbol, exchange: s.exchange }))} />
-      </section>
-
-      <Footer />
     </div>
   );
 }

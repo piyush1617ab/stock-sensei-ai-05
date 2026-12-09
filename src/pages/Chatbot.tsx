@@ -3,7 +3,9 @@ import { Send, Square, Sparkles, Bot, Loader2, Plus, MessageSquare, Trash2, Menu
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Navbar } from "@/components/Navbar";
-import { streamChat, type ChatMessage } from "@/services/chat";
+import { type ChatMessage } from "@/services/chat";
+import { executeCopilotTurn } from "@/services/aiTools";
+import { useCopilot } from "@/contexts/CopilotContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { Link, useSearchParams } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
@@ -27,6 +29,7 @@ export default function Chatbot() {
   const [params] = useSearchParams();
   const queryParam = params.get("q");
   const { user } = useAuth();
+  const { researchContext, shareContext } = useCopilot();
   const { conversations, createConv, deleteConv } = useConversations();
   const [activeId, setActiveId] = useState<string | null>(null);
   const { data: dbMessages } = useMessages(activeId);
@@ -90,34 +93,35 @@ export default function Chatbot() {
       persistMessage({ userId: user.id, conversationId: convId, role: "user", content: trimmed }).catch(() => {});
     }
 
-    let acc = "";
     setMessages((p) => [...p, { role: "assistant", content: "" }]);
 
-    await streamChat({
-      messages: newMsgs,
-      signal: abortRef.current.signal,
-      onDelta: (chunk) => {
-        acc += chunk;
-        setMessages((p) => {
-          const next = [...p];
-          next[next.length - 1] = { role: "assistant", content: acc };
-          return next;
-        });
-      },
-      onError: (e) => {
-        setMessages((p) => {
-          const next = [...p];
-          next[next.length - 1] = { role: "assistant", content: `⚠️ ${e.message}` };
-          return next;
-        });
-      },
-      onDone: () => {
-        setStreaming(false);
-        if (user && convId && acc) {
-          persistMessage({ userId: user.id, conversationId: convId, role: "assistant", content: acc }).catch(() => {});
-        }
-      },
-    });
+    try {
+      const result = await executeCopilotTurn(trimmed, researchContext, shareContext);
+      const toolHeader =
+        result.toolCalls.length > 0
+          ? result.toolCalls.map((t) => `\`${t.name}\``).join(" · ") + "\n\n"
+          : "";
+      const finalContent = toolHeader + result.answer;
+      setMessages((p) => {
+        const next = [...p];
+        next[next.length - 1] = { role: "assistant", content: finalContent };
+        return next;
+      });
+      if (user && convId) {
+        persistMessage({ userId: user.id, conversationId: convId, role: "assistant", content: finalContent }).catch(() => {});
+      }
+    } catch {
+      setMessages((p) => {
+        const next = [...p];
+        next[next.length - 1] = {
+          role: "assistant",
+          content: "Unable to complete request. Please verify your connection and retry.",
+        };
+        return next;
+      });
+    } finally {
+      setStreaming(false);
+    }
   };
 
   return (

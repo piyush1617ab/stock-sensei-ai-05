@@ -6,7 +6,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { CopilotProvider } from "@/contexts/CopilotContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AppShell } from "@/components/AppShell";
 import { Loader2 } from "lucide-react";
 
 const Index = lazy(() => import("./pages/Index"));
@@ -44,33 +46,37 @@ const App = () => (
     <BrowserRouter>
       <AuthProvider>
         <ThemeProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner position="bottom-right" />
-            <Suspense fallback={<Fallback />}>
-              <Routes>
-                <Route path="/" element={<Index />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
-                <Route path="/forgot-password" element={<ForgotPassword />} />
-                <Route path="/reset-password" element={<ResetPassword />} />
-                <Route path="/stock/:symbol" element={<StockDetail />} />
-                <Route path="/chatbot" element={<Chatbot />} />
-                <Route path="/health" element={<Health />} />
-                <Route path="/portfolio" element={<ProtectedRoute><Portfolio /></ProtectedRoute>} />
-                <Route path="/watchlist" element={<ProtectedRoute><Watchlist /></ProtectedRoute>} />
-                <Route path="/learn" element={<Learn />} />
-                <Route path="/news" element={<NewsTerminal />} />
-                <Route path="/technicals" element={<Technicals />} />
-                <Route path="/quant" element={<QuantLab />} />
-                <Route path="/advanced" element={<AdvancedPlatform />} />
-                <Route path="/compare" element={<Compare />} />
-                <Route path="/sectors" element={<Sectors />} />
-                <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-          </TooltipProvider>
+          <CopilotProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner position="bottom-right" />
+              <AppShell>
+                <Suspense fallback={<Fallback />}>
+                  <Routes>
+                    <Route path="/" element={<Index />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/signup" element={<Signup />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/stock/:symbol" element={<StockDetail />} />
+                    <Route path="/chatbot" element={<Chatbot />} />
+                    <Route path="/health" element={<Health />} />
+                    <Route path="/portfolio" element={<ProtectedRoute><Portfolio /></ProtectedRoute>} />
+                    <Route path="/watchlist" element={<ProtectedRoute><Watchlist /></ProtectedRoute>} />
+                    <Route path="/learn" element={<Learn />} />
+                    <Route path="/news" element={<NewsTerminal />} />
+                    <Route path="/technicals" element={<Technicals />} />
+                    <Route path="/quant" element={<QuantLab />} />
+                    <Route path="/advanced" element={<AdvancedPlatform />} />
+                    <Route path="/compare" element={<Compare />} />
+                    <Route path="/sectors" element={<Sectors />} />
+                    <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </AppShell>
+            </TooltipProvider>
+          </CopilotProvider>
         </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>

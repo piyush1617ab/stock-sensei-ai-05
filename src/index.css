@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,197 +6,152 @@
 
 @layer base {
   :root {
-    /* Light theme — clean Bloomberg/TradingView style */
-    --background: 0 0% 100%;
-    --foreground: 221 39% 11%;
+    --background: 0 0% 99%;
+    --foreground: 222 28% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 221 39% 11%;
+    --card-foreground: 222 28% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 221 39% 11%;
+    --popover-foreground: 222 28% 12%;
 
-    --primary: 221 39% 11%;
+    --primary: 217 91% 50%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 221 39% 25%;
+    --primary-glow: 217 91% 60%;
 
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 221 39% 11%;
+    --secondary: 220 14% 95%;
+    --secondary-foreground: 222 28% 12%;
 
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
+    --muted: 220 14% 95%;
+    --muted-foreground: 220 10% 44%;
 
-    --accent: 220 14% 94%;
-    --accent-foreground: 221 39% 11%;
+    --accent: 220 14% 93%;
+    --accent-foreground: 222 28% 12%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 45%;
+    --success: 152 69% 38%;
     --success-foreground: 0 0% 100%;
-    --danger: 0 84% 60%;
+    --danger: 0 72% 51%;
     --danger-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 221 39% 11%;
+    --border: 220 13% 89%;
+    --input: 220 13% 89%;
+    --ring: 217 91% 50%;
 
-    --radius: 0.5rem;
+    --radius: 0.375rem;
 
-    --gradient-primary: hsl(221 39% 11%);
-    --gradient-hero: none;
-    --shadow-elegant: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-    --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-
-    --sidebar-background: 0 0% 99%;
-    --sidebar-foreground: 220 9% 46%;
-    --sidebar-primary: 221 39% 11%;
+    --sidebar-background: 220 16% 97%;
+    --sidebar-foreground: 220 10% 42%;
+    --sidebar-primary: 222 28% 12%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 14% 94%;
-    --sidebar-accent-foreground: 221 39% 11%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 221 39% 11%;
+    --sidebar-accent: 220 14% 92%;
+    --sidebar-accent-foreground: 222 28% 12%;
+    --sidebar-border: 220 13% 89%;
+    --sidebar-ring: 217 91% 50%;
   }
 
   .dark {
-    /* Dark theme — dark navy terminal aesthetic (#0f1118) */
-    --background: 227 23% 8%;
-    --foreground: 210 40% 96%;
+    /* Neutral charcoal terminal palette (Linear / TradingView / Bloomberg inspired) */
+    --background: 220 18% 6%;
+    --foreground: 210 20% 94%;
 
-    --card: 225 21% 11%;
-    --card-foreground: 210 40% 96%;
+    --card: 220 16% 8.5%;
+    --card-foreground: 210 20% 94%;
 
-    --popover: 225 21% 11%;
-    --popover-foreground: 210 40% 96%;
+    --popover: 220 16% 9%;
+    --popover-foreground: 210 20% 94%;
 
-    --primary: 210 40% 96%;
-    --primary-foreground: 227 23% 8%;
-    --primary-glow: 210 40% 80%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 217 91% 70%;
 
-    --secondary: 223 25% 16%;
-    --secondary-foreground: 210 40% 96%;
+    --secondary: 220 14% 13%;
+    --secondary-foreground: 210 20% 92%;
 
-    --muted: 224 26% 14%;
-    --muted-foreground: 215 16% 65%;
+    --muted: 220 14% 12%;
+    --muted-foreground: 215 14% 58%;
 
-    --accent: 223 25% 16%;
-    --accent-foreground: 210 40% 96%;
+    --accent: 220 14% 14%;
+    --accent-foreground: 210 20% 96%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 56%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 45%;
+    --success: 152 69% 44%;
     --success-foreground: 0 0% 100%;
-    --danger: 0 84% 60%;
+    --danger: 0 72% 56%;
     --danger-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --warning: 38 92% 52%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 210 40% 96%;
+    --border: 220 14% 16%;
+    --input: 220 14% 17%;
+    --ring: 217 91% 60%;
 
-    --gradient-primary: hsl(210 40% 96%);
-    --gradient-hero: none;
-    --shadow-elegant: 0 1px 3px 0 rgb(0 0 0 / 0.3);
-    --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.2);
-
-    --sidebar-background: 227 23% 7%;
-    --sidebar-foreground: 215 16% 65%;
-    --sidebar-primary: 210 40% 96%;
-    --sidebar-primary-foreground: 227 23% 8%;
-    --sidebar-accent: 223 25% 16%;
-    --sidebar-accent-foreground: 210 40% 96%;
-    --sidebar-border: 217 33% 17%;
-    --sidebar-ring: 210 40% 96%;
+    --sidebar-background: 220 18% 7%;
+    --sidebar-foreground: 215 14% 62%;
+    --sidebar-primary: 210 20% 96%;
+    --sidebar-primary-foreground: 220 18% 6%;
+    --sidebar-accent: 220 14% 13%;
+    --sidebar-accent-foreground: 210 20% 96%;
+    --sidebar-border: 220 14% 14%;
+    --sidebar-ring: 217 91% 60%;
   }
 }
 
 @layer base {
-  #lovable-badge { display: none !important; }
-  * { @apply border-border; }
-  html { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  html, body { @apply overflow-x-hidden; }
-  body { @apply bg-background text-foreground; font-feature-settings: 'cv02','cv03','cv04','cv11'; }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 4px; }
-  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground) / 0.4); }
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-@layer utilities {
-  .gradient-primary {
-    background: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
-  }
-  .gradient-hero {
-    background: none;
-  }
-  .gradient-text {
-    color: inherit;
-    -webkit-text-fill-color: inherit;
-    background: none;
-  }
-  .bg-success-muted {
-    background: hsl(var(--success) / 0.12);
-    color: hsl(var(--success));
-  }
-  .bg-danger-muted {
-    background: hsl(var(--danger) / 0.12);
-    color: hsl(var(--danger));
-  }
-  .bg-warning-muted {
-    background: hsl(var(--warning) / 0.12);
-    color: hsl(var(--warning));
-  }
-  .text-success { color: hsl(var(--success)); }
-  .text-danger { color: hsl(var(--danger)); }
-  .text-warning { color: hsl(var(--warning)); }
-  .shadow-elegant { box-shadow: var(--shadow-elegant); }
-  .shadow-card { box-shadow: var(--shadow-card); }
-  .tabular-nums { font-variant-numeric: tabular-nums; }
-  .glossary-term {
-    border-bottom: 1px dotted hsl(var(--muted-foreground));
-    cursor: help;
-  }
-  .marquee {
-    display: flex;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .marquee-track {
-    display: flex;
-    gap: 2.5rem;
-    animation: marquee 40s linear infinite;
-    flex-shrink: 0;
-  }
-  .marquee:hover .marquee-track { animation-play-state: paused; }
-
-  /* Markdown prose tweaks */
-  .prose-chat {
-    @apply text-sm leading-relaxed;
-  }
-  .prose-chat p { @apply my-2; }
-  .prose-chat ul { @apply list-disc pl-5 my-2 space-y-1; }
-  .prose-chat ol { @apply list-decimal pl-5 my-2 space-y-1; }
-  .prose-chat h1 { @apply text-lg font-bold mt-4 mb-2; }
-  .prose-chat h2 { @apply text-base font-bold mt-4 mb-2; }
-  .prose-chat h3 { @apply text-sm font-bold mt-3 mb-1; }
-  .prose-chat code { @apply bg-muted px-1.5 py-0.5 rounded text-xs font-mono; }
-  .prose-chat pre { @apply bg-muted p-3 rounded-md my-2 overflow-x-auto; }
-  .prose-chat pre code { @apply bg-transparent p-0; }
-  .prose-chat strong { @apply font-semibold text-foreground; }
-  .prose-chat a { @apply text-primary underline underline-offset-2; }
-  .prose-chat table { @apply w-full my-3 text-xs border-collapse; }
-  .prose-chat th { @apply text-left font-semibold border border-border px-2 py-1.5 bg-muted; }
-  .prose-chat td { @apply border border-border px-2 py-1.5; }
-  .prose-chat tr:nth-child(even) td { @apply bg-muted/30; }
-  .prose-chat blockquote { @apply border-l-2 border-primary pl-3 italic text-muted-foreground my-2; }
+/* Financial semantic utilities */
+.text-gain {
+  color: hsl(var(--success));
+}
+.text-loss {
+  color: hsl(var(--danger));
+}
+.bg-gain-subtle {
+  background-color: hsl(var(--success) / 0.12);
+}
+.bg-loss-subtle {
+  background-color: hsl(var(--danger) / 0.12);
 }
 
-@keyframes marquee {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.5);
 }
